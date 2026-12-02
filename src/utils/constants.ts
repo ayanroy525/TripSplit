@@ -2,16 +2,13 @@ import {
   Hotel,
   UtensilsCrossed,
   Car,
-  Fuel,
-  Train,
-  Plane,
-  Bus,
   Ticket,
   ShoppingBag,
+  ShoppingCart,
   Drama,
-  Package,
-  Home,
-  LucideIcon
+  Briefcase,
+  Tag,
+  LucideIcon,
 } from "lucide-react";
 
 export const C = {
@@ -71,68 +68,89 @@ export interface CategoryInfo {
   text?: string;
 }
 
+const TRANSPORTATION_META: CategoryInfo = {
+  icon: Car,
+  color: "#2A7FA6",
+  label: "Transportation",
+  bg: "#DBEAFE",
+  text: "#1E40AF",
+};
+
+const ACCOMMODATION_META: CategoryInfo = {
+  icon: Hotel,
+  color: "#7B5EA7",
+  label: "Accommodation",
+  bg: "#E0E7FF",
+  text: "#3730A3",
+};
+
+const ACTIVITIES_META: CategoryInfo = {
+  icon: Ticket,
+  color: "#9D174D",
+  label: "Activities",
+  bg: "#FCE7F3",
+  text: "#9D174D",
+};
+
+const OTHER_META: CategoryInfo = {
+  icon: Tag,
+  color: "#5B6478",
+  label: "Other",
+  bg: "#F1F5F9",
+  text: "#334155",
+};
+
 export const CATEGORY_META: Record<string, CategoryInfo> = {
+  // 8 Major Trip Categories + Other
   Food: { icon: UtensilsCrossed, color: "#C2543A", label: "Food", bg: "#FEF3C7", text: "#92400E" },
-  Accommodation: { icon: Home, color: "#7B5EA7", label: "Accommodation", bg: "#E0E7FF", text: "#3730A3" },
-  Transport: { icon: Car, color: "#2A7FA6", label: "Transport", bg: "#DBEAFE", text: "#1E40AF" },
-  Travel: { icon: Car, color: "#2A7FA6", label: "Travel", bg: "#DBEAFE", text: "#1E40AF" },
-  Train: { icon: Train, color: "#0F6B65", label: "Train", bg: "#E6F4F2", text: "#0B4F4B" },
-  "Train ticket": { icon: Train, color: "#0F6B65", label: "Train ticket", bg: "#E6F4F2", text: "#0B4F4B" },
-  Flight: { icon: Plane, color: "#3B6FA0", label: "Flight", bg: "#E0F2FE", text: "#0369A1" },
-  Bus: { icon: Bus, color: "#5B8A3A", label: "Bus", bg: "#DCFCE7", text: "#15803D" },
-  Taxi: { icon: Car, color: "#946B2D", label: "Taxi", bg: "#FEF3C7", text: "#854D0E" },
-  Tickets: { icon: Ticket, color: "#A44A7A", label: "Tickets", bg: "#FCE7F3", text: "#9D174D" },
-  Activities: { icon: Ticket, color: "#9D174D", label: "Activities", bg: "#FCE7F3", text: "#9D174D" },
+  Accommodation: ACCOMMODATION_META,
+  Transportation: TRANSPORTATION_META,
+  Activities: ACTIVITIES_META,
   Shopping: { icon: ShoppingBag, color: "#C77F1C", label: "Shopping", bg: "#F3E8FF", text: "#6B21A8" },
+  Groceries: { icon: ShoppingCart, color: "#166534", label: "Groceries", bg: "#DCFCE7", text: "#166534" },
   Entertainment: { icon: Drama, color: "#9333EA", label: "Entertainment", bg: "#F3E8FF", text: "#6B21A8" },
-  Groceries: { icon: Package, color: "#166534", label: "Groceries", bg: "#DCFCE7", text: "#166534" },
-  Fuel: { icon: Fuel, color: "#B4841F", label: "Fuel", bg: "#FEF3C7", text: "#B45309" },
-  Hotel: { icon: Hotel, color: "#7B5EA7", label: "Hotel", bg: "#E0E7FF", text: "#3730A3" },
-  Other: { icon: Package, color: "#5B6478", label: "Other", bg: "#F1F5F9", text: "#334155" },
-  Others: { icon: Package, color: "#5B6478", label: "Others", bg: "#F1F5F9", text: "#334155" },
+  Essentials: { icon: Briefcase, color: "#0F6B65", label: "Essentials", bg: "#E6F4F2", text: "#0B4F4B" },
+  Other: OTHER_META,
+
+  // Legacy category aliases kept for backwards compatibility
+  Transport: TRANSPORTATION_META,
+  Travel: TRANSPORTATION_META,
+  Train: TRANSPORTATION_META,
+  "Train ticket": TRANSPORTATION_META,
+  Flight: TRANSPORTATION_META,
+  Airfare: TRANSPORTATION_META,
+  Bus: TRANSPORTATION_META,
+  Taxi: TRANSPORTATION_META,
+  Fuel: TRANSPORTATION_META,
+  Tickets: ACTIVITIES_META,
+  Hotel: ACCOMMODATION_META,
+  Others: OTHER_META,
 };
 
 /**
- * Resolves category info with smart auto-detection from title.
- * Prevents titles like "Train ticket" or "Travel" from displaying as "Food".
+ * Resolves category info into one of the 8 major trip categories or "Other",
+ * with smart title auto-detection and legacy category consolidation.
  */
-export function getCategoryMeta(category?: string, title?: string): CategoryInfo & { bg: string; text: string; resolvedCategory: string } {
+export function getCategoryMeta(
+  category?: string,
+  title?: string
+): CategoryInfo & { bg: string; text: string; resolvedCategory: string } {
   const t = (title || "").trim().toLowerCase();
   const c = (category || "").trim();
   const cLower = c.toLowerCase();
 
-  // 1. Train / Railway detection
+  // 1. Transportation (consolidates train, flight, airfare, cab, taxi, bus, fuel, travel, transport)
   if (
     t.includes("train") ||
     t.includes("railway") ||
     t.includes("irctc") ||
     t.includes("rail") ||
     t.includes("metro") ||
-    cLower === "train" ||
-    cLower === "train ticket"
-  ) {
-    const meta = CATEGORY_META["Train"];
-    return {
-      ...meta,
-      bg: meta.bg || "#E6F4F2",
-      text: meta.text || "#0B4F4B",
-      resolvedCategory: cLower === "train ticket" || t.includes("train ticket") ? "Train ticket" : "Train",
-    };
-  }
-
-  // 2. Flight / Air detection
-  if (t.includes("flight") || t.includes("airplane") || t.includes("airline") || t.includes("boarding pass") || cLower === "flight") {
-    const meta = CATEGORY_META["Flight"];
-    return {
-      ...meta,
-      bg: meta.bg || "#E0F2FE",
-      text: meta.text || "#0369A1",
-      resolvedCategory: "Flight",
-    };
-  }
-
-  // 3. Travel / Transport / Fuel / Bus / Cab detection
-  if (
+    t.includes("flight") ||
+    t.includes("airfare") ||
+    t.includes("airplane") ||
+    t.includes("airline") ||
+    t.includes("boarding pass") ||
     t.includes("travel") ||
     t.includes("transport") ||
     t.includes("cab") ||
@@ -142,24 +160,28 @@ export function getCategoryMeta(category?: string, title?: string): CategoryInfo
     t.includes("bus") ||
     t.includes("petrol") ||
     t.includes("diesel") ||
+    t.includes("fuel") ||
     t.includes("toll") ||
-    cLower === "travel" ||
+    cLower === "transportation" ||
     cLower === "transport" ||
+    cLower === "travel" ||
+    cLower === "train" ||
+    cLower === "train ticket" ||
+    cLower === "flight" ||
+    cLower === "airfare" ||
     cLower === "taxi" ||
     cLower === "bus" ||
     cLower === "fuel"
   ) {
-    const isFuel = t.includes("petrol") || t.includes("diesel") || cLower === "fuel";
-    const meta = isFuel ? CATEGORY_META["Fuel"] : cLower === "travel" || t.includes("travel") ? CATEGORY_META["Travel"] : CATEGORY_META["Transport"];
     return {
-      ...meta,
-      bg: meta.bg || "#DBEAFE",
-      text: meta.text || "#1E40AF",
-      resolvedCategory: isFuel ? "Fuel" : (cLower === "travel" || t.includes("travel") ? "Travel" : "Transport"),
+      ...TRANSPORTATION_META,
+      bg: TRANSPORTATION_META.bg || "#DBEAFE",
+      text: TRANSPORTATION_META.text || "#1E40AF",
+      resolvedCategory: "Transportation",
     };
   }
 
-  // 4. Hotel / Stay / Accommodation detection
+  // 2. Accommodation (hotel, stay, resort, airbnb, hostel, villa)
   if (
     t.includes("hotel") ||
     t.includes("resort") ||
@@ -172,41 +194,57 @@ export function getCategoryMeta(category?: string, title?: string): CategoryInfo
     cLower === "accommodation" ||
     cLower === "hotel"
   ) {
-    const meta = CATEGORY_META["Accommodation"];
     return {
-      ...meta,
-      bg: meta.bg || "#E0E7FF",
-      text: meta.text || "#3730A3",
+      ...ACCOMMODATION_META,
+      bg: ACCOMMODATION_META.bg || "#E0E7FF",
+      text: ACCOMMODATION_META.text || "#3730A3",
       resolvedCategory: "Accommodation",
     };
   }
 
-  // 5. Sightseeing / Tickets detection
-  if (t.includes("ticket") || t.includes("entry") || t.includes("museum") || t.includes("monument") || t.includes("safari") || cLower === "tickets" || cLower === "activities") {
-    const meta = CATEGORY_META["Tickets"];
+  // 3. Activities (tickets, entry, museum, monument, safari, tours)
+  if (
+    t.includes("ticket") ||
+    t.includes("entry") ||
+    t.includes("museum") ||
+    t.includes("monument") ||
+    t.includes("safari") ||
+    t.includes("tour") ||
+    cLower === "tickets" ||
+    cLower === "activities"
+  ) {
     return {
-      ...meta,
-      bg: meta.bg || "#FCE7F3",
-      text: meta.text || "#9D174D",
-      resolvedCategory: cLower === "activities" ? "Activities" : "Tickets",
+      ...ACTIVITIES_META,
+      bg: ACTIVITIES_META.bg || "#FCE7F3",
+      text: ACTIVITIES_META.text || "#9D174D",
+      resolvedCategory: "Activities",
     };
   }
 
-  // 6. Direct match by category key
+  // 4. Normalize legacy "Others" -> "Other"
+  if (cLower === "others" || cLower === "other") {
+    return {
+      ...OTHER_META,
+      bg: OTHER_META.bg || "#F1F5F9",
+      text: OTHER_META.text || "#334155",
+      resolvedCategory: "Other",
+    };
+  }
+
+  // 5. Direct match by category key
   if (c && CATEGORY_META[c]) {
     const meta = CATEGORY_META[c];
     return {
       ...meta,
       bg: meta.bg || `${meta.color}15`,
       text: meta.text || meta.color,
-      resolvedCategory: c,
+      resolvedCategory: meta.label,
     };
   }
 
   // Fallback to Other
-  const fallback = CATEGORY_META["Other"];
   return {
-    ...fallback,
+    ...OTHER_META,
     bg: "#F1F5F9",
     text: "#334155",
     resolvedCategory: c || "Other",
@@ -215,16 +253,14 @@ export function getCategoryMeta(category?: string, title?: string): CategoryInfo
 
 export const PRIMARY_CATEGORIES = [
   "Food",
-  "Transport",
-  "Travel",
-  "Train",
   "Accommodation",
-  "Tickets",
+  "Transportation",
   "Activities",
   "Shopping",
+  "Groceries",
   "Entertainment",
-  "Fuel",
-  "Other"
+  "Essentials",
+  "Other",
 ];
 
 export const CATEGORIES = PRIMARY_CATEGORIES;

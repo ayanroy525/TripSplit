@@ -80,12 +80,19 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     // Auto-save detected chatId
     await saveTelegramConfig({ chatId: strChatId });
 
+    // Escape untrusted Telegram profile strings before embedding in parse_mode="HTML" message
+    const escapeHtml = (val: string) =>
+      val.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const safeFirstName = escapeHtml(firstName);
+    const safeUsername = escapeHtml(username);
+    const safeChatId = escapeHtml(strChatId);
+
     // Send instant welcome confirmation
     const welcomeText = `
 🎉 <b>TripSplit Bot Connected Successfully!</b>
 
-Hello <b>${firstName}</b> (@${username}),
-Your Telegram Chat ID (<code>${strChatId}</code>) is now linked to <b>TripSplit System Monitor</b>.
+Hello <b>${safeFirstName}</b> (@${safeUsername}),
+Your Telegram Chat ID (<code>${safeChatId}</code>) is now linked to <b>TripSplit System Monitor</b>.
 
 • <b>Daily Health Sweep:</b> Scheduled every night at 2:00 AM
 • <b>Interactive Consents:</b> If any database issue occurs, you will receive interactive buttons right here to approve automated fixes!

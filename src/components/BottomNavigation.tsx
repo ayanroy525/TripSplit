@@ -22,9 +22,9 @@ export function BottomNavigation({
   return (
     <nav
       id="bottom-navigation-bar"
-      className="fixed bottom-0 left-0 right-0 z-50 backdrop-blur-xl border-t border-[var(--c-line,#334155)] shadow-2xl pb-[env(safe-area-inset-bottom,6px)] md:hidden select-none"
+      className="fixed bottom-0 left-0 right-0 z-50 backdrop-blur-xl border-t border-[var(--c-line)] pb-[env(safe-area-inset-bottom,6px)] md:hidden select-none"
       style={{
-        backgroundColor: "var(--c-glass-header, rgba(7, 13, 25, 0.85))",
+        backgroundColor: "var(--c-glass-header)",
       }}
     >
       <div className="max-w-md mx-auto flex items-center justify-around h-16 px-2 relative">
@@ -35,12 +35,12 @@ export function BottomNavigation({
           onClick={() => onTabChange("home")}
           className={`flex-1 flex flex-col items-center justify-center gap-1 h-full min-h-[44px] cursor-pointer transition-colors ${
             activeTab === "home"
-              ? "text-[var(--c-teal,#2DD4BF)] font-bold"
-              : "text-[var(--c-inkSoft,#94A3B8)] font-medium hover:text-[var(--c-ink,#F8FAFC)]"
+              ? "text-[var(--c-teal)] font-bold"
+              : "text-[var(--c-inkSoft)] font-medium hover:text-[var(--c-ink)]"
           }`}
         >
-          <Home size={18} strokeWidth={activeTab === "home" ? 2.5 : 2} />
-          <span className="text-[10px] tracking-tight">Home</span>
+          <Home size={18} strokeWidth={activeTab === "home" ? 2.4 : 1.9} />
+          <span className="text-[10px] tracking-tight">Overview</span>
         </button>
 
         {/* 2. EXPENSES */}
@@ -50,11 +50,11 @@ export function BottomNavigation({
           onClick={() => onTabChange("expenses")}
           className={`flex-1 flex flex-col items-center justify-center gap-1 h-full min-h-[44px] cursor-pointer transition-colors relative ${
             activeTab === "expenses"
-              ? "text-[var(--c-teal,#2DD4BF)] font-bold"
-              : "text-[var(--c-inkSoft,#94A3B8)] font-medium hover:text-[var(--c-ink,#F8FAFC)]"
+              ? "text-[var(--c-teal)] font-bold"
+              : "text-[var(--c-inkSoft)] font-medium hover:text-[var(--c-ink)]"
           }`}
         >
-          <ReceiptText size={18} strokeWidth={activeTab === "expenses" ? 2.5 : 2} />
+          <ReceiptText size={18} strokeWidth={activeTab === "expenses" ? 2.4 : 1.9} />
           <span className="text-[10px] tracking-tight">Expenses</span>
         </button>
 
@@ -69,14 +69,10 @@ export function BottomNavigation({
                 onOpenAddExpense();
               }}
               aria-label="Add new expense"
-              className="w-12 h-12 rounded-2xl text-white border-2 border-white/25 shadow-lg flex items-center justify-center -translate-y-3 hover:brightness-110 active:scale-95 transition-all cursor-pointer z-10"
-              style={{
-                background: "linear-gradient(135deg, #0D7A72 0%, #14B8A6 100%)",
-                boxShadow: "0 8px 20px -4px rgba(20, 184, 166, 0.5)",
-              }}
+              className="w-14 h-14 rounded-2xl bg-[var(--c-teal)] text-[var(--c-teal-contrast-text)] border-2 border-[var(--c-card)] shadow-md flex items-center justify-center -translate-y-3 hover:opacity-95 active:scale-95 transition-all cursor-pointer z-10"
               title="Add Expense"
             >
-              <Plus size={22} strokeWidth={3} />
+              <Plus size={28} strokeWidth={2.8} />
             </button>
           </div>
         ) : null}
@@ -87,12 +83,25 @@ export function BottomNavigation({
           type="button"
           onClick={() => onTabChange("settlement")}
           className={`flex-1 flex flex-col items-center justify-center gap-1 h-full min-h-[44px] cursor-pointer transition-colors relative ${
-            activeTab === "settlement"
+            activeTab === "settlement" ||
+            activeTab === "balances" ||
+            activeTab === "settlements" ||
+            activeTab === "analytics"
               ? "text-[var(--c-teal,#2DD4BF)] font-bold"
               : "text-[var(--c-inkSoft,#94A3B8)] font-medium hover:text-[var(--c-ink,#F8FAFC)]"
           }`}
         >
-          <Scale size={18} strokeWidth={activeTab === "settlement" ? 2.5 : 2} />
+          <Scale
+            size={18}
+            strokeWidth={
+              activeTab === "settlement" ||
+              activeTab === "balances" ||
+              activeTab === "settlements" ||
+              activeTab === "analytics"
+                ? 2.5
+                : 2
+            }
+          />
           <span className="text-[10px] tracking-tight">Balance</span>
           {pendingSettlementsCount > 0 && (
             <span className="absolute top-2 right-4 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-[var(--c-card,#1E293B)]" />

@@ -13,7 +13,7 @@ import {
 } from "recharts";
 import { TrendingUp, PieChart as PieIcon, Award, DollarSign, Wallet } from "lucide-react";
 import { Expense, Member, Payment } from "../types";
-import { C, CATEGORY_META } from "../utils/constants";
+import { C, CATEGORY_META, getCategoryMeta } from "../utils/constants";
 import { money, round2 } from "../utils/calculations";
 import { Avatar } from "./Atoms";
 
@@ -40,7 +40,8 @@ export function AnalyticsView({
   const categoryData = useMemo(() => {
     const map: Record<string, number> = {};
     activeExpenses.forEach((e) => {
-      map[e.category] = (map[e.category] || 0) + e.amount;
+      const resolved = getCategoryMeta(e.category, e.title).resolvedCategory;
+      map[resolved] = (map[resolved] || 0) + e.amount;
     });
 
     return Object.entries(map)

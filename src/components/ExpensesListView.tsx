@@ -175,16 +175,13 @@ export function ExpensesListView({
   return (
     <div className="flex flex-col gap-4">
       {/* 1. Header & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[var(--c-card)] p-4 rounded-2xl border border-[var(--c-line)] shadow-xs">
+      <div className="flex items-center justify-between gap-3 px-0.5">
         <div>
-          <h2 className="text-base font-bold text-[var(--c-ink)] flex items-center gap-2">
-            <span>Expenses Ledger</span>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[var(--c-tealSoft)] text-[var(--c-teal)] font-bold border border-[var(--c-teal)]/30">
-              {filteredExpenses.length} entries
-            </span>
+          <h2 className="text-base font-bold text-[var(--c-ink)] m-0">
+            Expenses
           </h2>
-          <div className="text-xs text-[var(--c-inkSoft)] mt-0.5">
-            Filtered Total: <span className="font-bold font-mono-tabular text-[var(--c-ink)]">{money(totalFilteredAmount, currency)}</span>
+          <div className="text-xs text-[var(--c-inkSoft)] mt-0.5 font-mono-tabular">
+            {filteredExpenses.length} {filteredExpenses.length === 1 ? "entry" : "entries"} · {money(totalFilteredAmount, currency)}
           </div>
         </div>
 
@@ -193,26 +190,26 @@ export function ExpensesListView({
             id="btn-add-expense-top"
             type="button"
             onClick={onOpenAddExpense}
-            className="px-4 py-2.5 bg-[var(--c-teal)] hover:bg-[var(--c-tealDark)] text-[var(--c-teal-contrast-text)] rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            className="min-h-[38px] px-3.5 py-2 bg-[var(--c-teal)] hover:opacity-90 text-[var(--c-teal-contrast-text)] rounded-xl text-xs font-bold transition-opacity flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
           >
             <Plus size={15} />
-            <span>Add Expense</span>
+            <span>Add</span>
           </button>
         )}
       </div>
 
       {/* 2. Search & Filter Bar */}
-      <div className="flex flex-col gap-2.5 bg-[var(--c-card)] p-4 rounded-2xl border border-[var(--c-line)] shadow-xs">
+      <div className="flex flex-col gap-2.5 bg-[var(--c-card)] p-3.5 rounded-2xl border border-[var(--c-line)]">
         {/* Search input & Sort */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div className="sm:col-span-2 relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--c-inkSoft)]" />
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--c-inkSoft)]" />
             <input
               type="text"
-              placeholder="Search expenses by title, notes, or payer..."
+              placeholder="Search expenses..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 bg-[var(--c-paperDark)] border border-[var(--c-line)] rounded-xl text-xs font-medium text-[var(--c-ink)] focus:bg-[var(--c-input-bg)] focus:border-[var(--c-teal)] focus:outline-none"
+              className="w-full pl-9 pr-3 py-2 bg-[var(--c-paper)] border border-[var(--c-line)] rounded-xl text-xs font-medium text-[var(--c-ink)] focus:bg-[var(--c-input-bg)] focus:border-[var(--c-teal)] focus:outline-none"
             />
           </div>
 
@@ -220,25 +217,25 @@ export function ExpensesListView({
             <select
               value={sortBy}
               onChange={(e: any) => setSortBy(e.target.value)}
-              className="w-full px-3 py-2 bg-[var(--c-paperDark)] border border-[var(--c-line)] rounded-xl text-xs font-semibold text-[var(--c-inkSoft)] focus:bg-[var(--c-input-bg)] focus:border-[var(--c-teal)] focus:outline-none cursor-pointer"
+              className="w-full px-3 py-2 bg-[var(--c-paper)] border border-[var(--c-line)] rounded-xl text-xs font-semibold text-[var(--c-inkSoft)] focus:bg-[var(--c-input-bg)] focus:border-[var(--c-teal)] focus:outline-none cursor-pointer"
             >
-              <option value="date_desc">📅 Newest Date First</option>
-              <option value="date_asc">📅 Oldest Date First</option>
-              <option value="amount_desc">💰 Highest Amount First</option>
-              <option value="amount_asc">💰 Lowest Amount First</option>
+              <option value="date_desc">Newest first</option>
+              <option value="date_asc">Oldest first</option>
+              <option value="amount_desc">Highest amount</option>
+              <option value="amount_asc">Lowest amount</option>
             </select>
           </div>
         </div>
 
-        {/* Category Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+        {/* Category Filters */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs no-scrollbar">
           <button
             type="button"
             onClick={() => setSelectedCategory("all")}
-            className={`px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap transition-all cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               selectedCategory === "all"
-                ? "bg-[var(--c-ink)] text-[var(--c-teal-contrast-text)] shadow-xs"
-                : "bg-[var(--c-lineSoft)] text-[var(--c-inkSoft)] hover:bg-[var(--c-line)]"
+                ? "bg-[var(--c-ink)] text-[var(--c-paper)]"
+                : "bg-[var(--c-paperDark)] text-[var(--c-inkSoft)] hover:text-[var(--c-ink)]"
             }`}
           >
             All ({activeExpenses.length})

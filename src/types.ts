@@ -7,6 +7,7 @@ export interface TripMember {
   name: string;
   role: Role;
   avatarColor: string;
+  avatarUrl?: string;
   phone?: string;
   email?: string;
   joinedAt?: string;

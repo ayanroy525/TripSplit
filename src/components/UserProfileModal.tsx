@@ -1,18 +1,15 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { C, PRESET_AVATAR_PALETTE } from "../utils/constants";
+import { PRESET_AVATAR_PALETTE } from "../utils/constants";
 import { ThemeToggle } from "./ThemeToggle";
+import { Avatar } from "./Atoms";
 import {
-  User,
-  Mail,
-  Phone,
   LogOut,
   X,
   Check,
   Edit3,
-  Shield,
+  Camera,
   Trash2,
-  Calendar,
 } from "lucide-react";
 
 interface UserProfileModalProps {
@@ -21,44 +18,129 @@ interface UserProfileModalProps {
   onOpenAuthPage: () => void;
 }
 
+const MAX_AVATAR_PX = 200;
+
+function compressAvatarImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Unsupported image format."));
+      img.onload = () => {
+        const size = Math.min(img.width, img.height);
+        const sx = (img.width - size) / 2;
+        const sy = (img.height - size) / 2;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = MAX_AVATAR_PX;
+        canvas.height = MAX_AVATAR_PX;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas unavailable."));
+          return;
+        }
+        ctx.drawImage(img, sx, sy, size, size, 0, 0, MAX_AVATAR_PX, MAX_AVATAR_PX);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function UserProfileModal({
   isOpen,
   onClose,
   onOpenAuthPage,
 }: UserProfileModalProps) {
-  const {
-    currentUser,
-    updateProfile,
-    logout,
-  } = useAuth();
+  const { currentUser, updateProfile, logout } = useAuth();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(currentUser?.name || "");
   const [email, setEmail] = useState(currentUser?.email || "");
   const [phone, setPhone] = useState(currentUser?.phone || "");
   const [avatarColor, setAvatarColor] = useState(
-    currentUser?.avatarColor || "#E39A2D"
+    currentUser?.avatarColor || "#0F766E"
+  );
+  const [avatarUrl, setAvatarUrl] = useState<string | undefined>(
+    currentUser?.avatarUrl
   );
   const [bio, setBio] = useState(currentUser?.bio || "");
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && currentUser) {
+      setName(currentUser.name);
+      setEmail(currentUser.email);
+      setPhone(currentUser.phone || "");
+      setAvatarColor(currentUser.avatarColor || "#0F766E");
+      setAvatarUrl(currentUser.avatarUrl);
+      setBio(currentUser.bio || "");
+      setPhotoError(null);
+    }
+  }, [isOpen, currentUser]);
 
   if (!isOpen || !currentUser) return null;
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const flashStatus = (msg: string) => {
+    setStatusMsg(msg);
+    setTimeout(() => setStatusMsg(null), 2600);
+  };
+
+  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setPhotoError("Please select an image file.");
+      return;
+    }
+
+    setPhotoError(null);
+    setIsProcessingPhoto(true);
+    try {
+      const dataUrl = await compressAvatarImage(file);
+      setAvatarUrl(dataUrl);
+      if (!isEditing) {
+        await updateProfile({ avatarUrl: dataUrl });
+        flashStatus("Profile photo updated.");
+      }
+    } catch {
+      setPhotoError("Could not process this image. Try another photo.");
+    } finally {
+      setIsProcessingPhoto(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setAvatarUrl(undefined);
+    setPhotoError(null);
+    if (!isEditing) {
+      await updateProfile({ avatarUrl: undefined });
+      flashStatus("Profile photo removed.");
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
 
-    updateProfile({
+    await updateProfile({
       name: name.trim(),
       email: email.trim(),
       phone: phone.trim() || undefined,
       avatarColor,
+      avatarUrl,
       bio: bio.trim() || undefined,
     });
 
     setIsEditing(false);
-    setSuccessMsg("Profile updated successfully!");
-    setTimeout(() => setSuccessMsg(null), 3000);
+    flashStatus("Profile updated.");
   };
 
   const handleLogout = () => {
@@ -67,29 +149,54 @@ export function UserProfileModal({
     onOpenAuthPage();
   };
 
+  const previewAvatarUrl = isEditing ? avatarUrl : currentUser.avatarUrl;
+  const previewAvatarColor = isEditing ? avatarColor : currentUser.avatarColor;
+
   return (
     <div
       id="modal-user-profile"
-      className="fixed inset-0 bg-[var(--c-ink)]/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 bg-[var(--c-modal-overlay)] backdrop-blur-xs z-50 flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-[var(--c-paperDark)] border border-[var(--c-line)] rounded-2xl w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+      <input
+        ref={fileInputRef}
+        id="input-profile-photo"
+        type="file"
+        accept="image/*"
+        onChange={handlePhotoSelected}
+        className="hidden"
+      />
+
+      <div className="bg-[var(--c-card)] border border-[var(--c-line)] rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden shadow-xl">
         {/* Header */}
-        <div className="p-5 border-b border-[var(--c-line)] flex items-center justify-between bg-[var(--c-card)]">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-[var(--c-teal-contrast-text)] text-lg font-bold shadow-xs"
-              style={{ background: currentUser.avatarColor }}
+        <div className="px-5 py-4 border-b border-[var(--c-line)] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <button
+              id="btn-change-profile-photo"
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isProcessingPhoto}
+              title="Change profile picture"
+              className="relative group shrink-0 rounded-full cursor-pointer focus:outline-none"
             >
-              {currentUser.name.charAt(0)}
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-[var(--c-ink)] leading-tight">
+              <Avatar
+                name={currentUser.name}
+                avatarColor={previewAvatarColor}
+                avatarUrl={previewAvatarUrl}
+                size={48}
+              />
+              <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[var(--c-ink)] text-[var(--c-paper)] border border-[var(--c-card)] flex items-center justify-center transition-transform group-hover:scale-105">
+                <Camera size={11} />
+              </span>
+            </button>
+
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-[var(--c-ink)] leading-tight truncate">
                 {currentUser.name}
               </h2>
-              <p className="text-xs text-[var(--c-inkSoft)]">
+              <p className="text-xs text-[var(--c-inkSoft)] truncate mt-0.5">
                 {currentUser.email}
               </p>
             </div>
@@ -99,99 +206,118 @@ export function UserProfileModal({
             id="btn-close-profile-modal"
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full border border-[var(--c-line)] bg-[var(--c-card)] text-[var(--c-inkSoft)] hover:text-[var(--c-ink)] flex items-center justify-center cursor-pointer transition-colors"
+            aria-label="Close profile"
+            className="w-8 h-8 rounded-full border border-[var(--c-line)] text-[var(--c-inkSoft)] hover:text-[var(--c-ink)] flex items-center justify-center cursor-pointer transition-colors shrink-0"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {successMsg && (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center gap-2 text-emerald-800 text-xs font-semibold">
-              <Check size={16} />
-              <span>{successMsg}</span>
+          {statusMsg && (
+            <div className="bg-[var(--c-positiveSoft)] border border-[var(--c-positive)]/25 rounded-xl px-3 py-2 flex items-center gap-2 text-[var(--c-positive)] text-xs font-semibold">
+              <Check size={14} />
+              <span>{statusMsg}</span>
+            </div>
+          )}
+
+          {photoError && (
+            <div className="bg-[var(--c-rustSoft)] border border-[var(--c-rust)]/25 rounded-xl px-3 py-2 text-[var(--c-rust)] text-xs font-semibold">
+              {photoError}
             </div>
           )}
 
           {!isEditing ? (
             <div className="flex flex-col gap-4">
-              {/* Profile Details Card */}
-              <div className="bg-[var(--c-card)] border border-[var(--c-line)] rounded-xl p-4 flex flex-col gap-3 shadow-xs">
+              {/* Photo Quick Action Row */}
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--c-lineSoft)]">
+                <div>
+                  <div className="text-xs font-semibold text-[var(--c-ink)]">
+                    Profile Picture
+                  </div>
+                  <div className="text-[11px] text-[var(--c-inkSoft)] mt-0.5">
+                    {currentUser.avatarUrl ? "Shown across your trips" : "Add a photo to personalize your profile"}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isProcessingPhoto}
+                    className="px-3 py-1.5 text-xs font-semibold text-[var(--c-ink)] bg-[var(--c-paperDark)] hover:opacity-85 rounded-lg transition-opacity cursor-pointer"
+                  >
+                    {isProcessingPhoto ? "Saving..." : currentUser.avatarUrl ? "Change" : "Upload"}
+                  </button>
+                  {currentUser.avatarUrl && (
+                    <button
+                      id="btn-remove-profile-photo"
+                      type="button"
+                      onClick={handleRemovePhoto}
+                      aria-label="Remove profile picture"
+                      title="Remove photo"
+                      className="p-1.5 text-[var(--c-inkSoft)] hover:text-[var(--c-rust)] rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Account Details */}
+              <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--c-inkSoft)]">
-                    Account Info
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--c-inkSoft)]">
+                    Account
                   </span>
                   <button
                     type="button"
-                    onClick={() => {
-                      setName(currentUser.name);
-                      setEmail(currentUser.email);
-                      setPhone(currentUser.phone || "");
-                      setAvatarColor(currentUser.avatarColor);
-                      setBio(currentUser.bio || "");
-                      setIsEditing(true);
-                    }}
-                    className="text-xs font-bold text-amber-800 hover:text-amber-900 flex items-center gap-1 cursor-pointer"
+                    onClick={() => setIsEditing(true)}
+                    className="text-xs font-semibold text-[var(--c-teal)] hover:opacity-80 flex items-center gap-1 cursor-pointer"
                   >
-                    <Edit3 size={13} />
-                    <span>Edit Profile</span>
+                    <Edit3 size={12} />
+                    <span>Edit</span>
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <div className="text-xs text-[var(--c-inkSoft)] font-medium">
-                      Mobile Number
-                    </div>
-                    <div className="text-sm text-[var(--c-ink)] font-semibold mt-0.5">
+                <div className="rounded-xl border border-[var(--c-line)] divide-y divide-[var(--c-lineSoft)] bg-[var(--c-paper)]/50">
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-xs text-[var(--c-inkSoft)]">Phone</span>
+                    <span className="text-xs font-semibold text-[var(--c-ink)]">
                       {currentUser.phone || "Not set"}
-                    </div>
+                    </span>
                   </div>
-
-                  <div>
-                    <div className="text-xs text-[var(--c-inkSoft)] font-medium">
-                      Account Status
+                  {currentUser.bio && (
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-xs text-[var(--c-inkSoft)]">Bio</span>
+                      <span className="text-xs font-medium text-[var(--c-ink)] text-right truncate max-w-[220px]">
+                        {currentUser.bio}
+                      </span>
                     </div>
-                    <div className="text-sm text-emerald-700 font-semibold mt-0.5 flex items-center gap-1">
-                      <Shield size={14} />
-                      <span>Active Verified</span>
-                    </div>
-                  </div>
+                  )}
                 </div>
-
-                {currentUser.bio && (
-                  <div className="border-t border-[var(--c-lineSoft)] pt-2.5">
-                    <div className="text-xs text-[var(--c-inkSoft)] font-medium">
-                      Travel Bio / Role
-                    </div>
-                    <div className="text-sm text-[var(--c-ink)] italic mt-0.5">
-                      "{currentUser.bio}"
-                    </div>
-                  </div>
-                )}
               </div>
 
-              {/* App Theme Setting */}
-              <div className="bg-[var(--c-card)] border border-[var(--c-line)] rounded-xl p-4 flex items-center justify-between shadow-xs">
+              {/* Theme Toggle */}
+              <div className="rounded-xl border border-[var(--c-line)] px-3.5 py-3 flex items-center justify-between">
                 <div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-[var(--c-ink)]">
-                    App Theme
+                  <div className="text-xs font-semibold text-[var(--c-ink)]">
+                    Appearance
                   </div>
                   <div className="text-[11px] text-[var(--c-inkSoft)] mt-0.5">
-                    Toggle light or dark appearance
+                    Light or dark theme
                   </div>
                 </div>
                 <ThemeToggle />
               </div>
 
-              {/* Action Buttons */}
-              <div className="flex items-center justify-between pt-2">
+              {/* Footer Actions */}
+              <div className="flex items-center justify-between pt-2 border-t border-[var(--c-lineSoft)]">
                 <button
                   id="btn-logout"
                   type="button"
                   onClick={handleLogout}
-                  className="px-4 py-2 text-xs font-semibold text-[var(--c-rust)] hover:bg-[var(--c-rustSoft)] border border-[var(--c-rust)] rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-semibold text-[var(--c-rust)] hover:bg-[var(--c-rustSoft)] rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <LogOut size={14} />
                   <span>Log Out</span>
@@ -200,7 +326,7 @@ export function UserProfileModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 text-xs font-semibold text-[var(--c-inkSoft)] bg-[var(--c-card)] hover:bg-[var(--c-lineSoft)] border border-[var(--c-line)] rounded-lg transition-colors cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold text-[var(--c-ink)] bg-[var(--c-paperDark)] hover:opacity-85 rounded-lg transition-opacity cursor-pointer"
                 >
                   Done
                 </button>
@@ -208,6 +334,43 @@ export function UserProfileModal({
             </div>
           ) : (
             <form onSubmit={handleSaveProfile} className="flex flex-col gap-3.5">
+              {/* Photo Picker in Edit Mode */}
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--c-lineSoft)]">
+                <div className="flex items-center gap-3">
+                  <Avatar
+                    name={name || currentUser.name}
+                    avatarColor={avatarColor}
+                    avatarUrl={avatarUrl}
+                    size={44}
+                  />
+                  <div>
+                    <div className="text-xs font-semibold text-[var(--c-ink)]">Photo</div>
+                    <div className="text-[11px] text-[var(--c-inkSoft)]">
+                      JPG or PNG, auto-cropped
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isProcessingPhoto}
+                    className="px-3 py-1.5 text-xs font-semibold text-[var(--c-ink)] bg-[var(--c-paperDark)] hover:opacity-85 rounded-lg cursor-pointer"
+                  >
+                    {avatarUrl ? "Change" : "Upload"}
+                  </button>
+                  {avatarUrl && (
+                    <button
+                      type="button"
+                      onClick={handleRemovePhoto}
+                      className="px-2.5 py-1.5 text-xs font-semibold text-[var(--c-rust)] hover:bg-[var(--c-rustSoft)] rounded-lg cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-[var(--c-inkSoft)] mb-1">
                   Full Name
@@ -216,7 +379,7 @@ export function UserProfileModal({
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[var(--c-card)] border border-[var(--c-line)] rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  className="w-full px-3 py-2 text-sm bg-[var(--c-paper)] border border-[var(--c-line)] rounded-lg focus:outline-none"
                   required
                 />
               </div>
@@ -229,7 +392,7 @@ export function UserProfileModal({
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[var(--c-card)] border border-[var(--c-line)] rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  className="w-full px-3 py-2 text-sm bg-[var(--c-paper)] border border-[var(--c-line)] rounded-lg focus:outline-none"
                   required
                 />
               </div>
@@ -243,26 +406,26 @@ export function UserProfileModal({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91 98765 43210"
-                  className="w-full px-3 py-2 text-sm bg-[var(--c-card)] border border-[var(--c-line)] rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  className="w-full px-3 py-2 text-sm bg-[var(--c-paper)] border border-[var(--c-line)] rounded-lg focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--c-inkSoft)] mb-1">
-                  Travel Bio / Role
+                  Bio
                 </label>
                 <input
                   type="text"
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
-                  placeholder="e.g. Organizer, Driver, Budget Master"
-                  className="w-full px-3 py-2 text-sm bg-[var(--c-card)] border border-[var(--c-line)] rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  placeholder="Optional short note"
+                  className="w-full px-3 py-2 text-sm bg-[var(--c-paper)] border border-[var(--c-line)] rounded-lg focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[var(--c-inkSoft)] mb-1.5">
-                  Avatar Color
+                  Fallback Color
                 </label>
                 <div className="flex gap-2 flex-wrap">
                   {PRESET_AVATAR_PALETTE.map((color) => (
@@ -270,30 +433,35 @@ export function UserProfileModal({
                       key={color}
                       type="button"
                       onClick={() => setAvatarColor(color)}
-                      className={`w-7 h-7 rounded-full transition-transform cursor-pointer flex items-center justify-center ${
-                        avatarColor === color ? "scale-115 ring-2 ring-stone-900" : "hover:scale-105"
+                      className={`w-6 h-6 rounded-full transition-transform cursor-pointer flex items-center justify-center ${
+                        avatarColor === color
+                          ? "scale-110 ring-2 ring-[var(--c-ink)] ring-offset-2 ring-offset-[var(--c-card)]"
+                          : "hover:scale-105"
                       }`}
                       style={{ background: color }}
                     >
-                      {avatarColor === color && <Check size={12} className="text-[var(--c-teal-contrast-text)]" />}
+                      {avatarColor === color && <Check size={11} className="text-white" />}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--c-line)]">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--c-lineSoft)]">
                 <button
                   type="button"
-                  onClick={() => setIsEditing(false)}
-                  className="px-4 py-2 text-xs font-semibold text-[var(--c-inkSoft)] hover:bg-[var(--c-line)] rounded-lg cursor-pointer"
+                  onClick={() => {
+                    setAvatarUrl(currentUser.avatarUrl);
+                    setIsEditing(false);
+                  }}
+                  className="px-3.5 py-2 text-xs font-semibold text-[var(--c-inkSoft)] hover:text-[var(--c-ink)] rounded-lg cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-semibold text-[var(--c-teal-contrast-text)] bg-[var(--c-ink)] hover:bg-[var(--c-inkSoft)] rounded-lg cursor-pointer shadow-xs"
+                  className="px-4 py-2 text-xs font-semibold text-[var(--c-teal-contrast-text)] bg-[var(--c-teal)] hover:opacity-90 rounded-lg cursor-pointer"
                 >
-                  Save Changes
+                  Save
                 </button>
               </div>
             </form>

@@ -171,10 +171,21 @@ export default async function handler(req: any, res: any) {
 
   // Authorization check: Verify user is a member of this trip (or creating a genuinely new trip where they are owner)
   let tripExists = false;
+  let existingOwnerId = "";
+  let existingMemberUserIds: string[] = [];
   if (pool) {
     try {
-      const existsRes = await pool.query("SELECT id FROM public.trips WHERE id = $1 LIMIT 1;", [tripId]);
-      tripExists = existsRes.rows.length > 0;
+      const existsRes = await pool.query(
+        "SELECT id, owner_id, member_user_ids FROM public.trips WHERE id = $1 LIMIT 1;",
+        [tripId]
+      );
+      if (existsRes.rows.length > 0) {
+        tripExists = true;
+        existingOwnerId = existsRes.rows[0].owner_id || "";
+        existingMemberUserIds = Array.isArray(existsRes.rows[0].member_user_ids)
+          ? existsRes.rows[0].member_user_ids
+          : [];
+      }
     } catch {
       if (process.env.NODE_ENV === "production") {
         return sendJson(res, 503, { success: false, error: "Database unavailable" });
@@ -182,7 +193,12 @@ export default async function handler(req: any, res: any) {
     }
   } else {
     const store = getLocalStore();
-    tripExists = store.trips.some((t: any) => t.id === tripId);
+    const existingTrip = store.trips.find((t: any) => t.id === tripId);
+    if (existingTrip) {
+      tripExists = true;
+      existingOwnerId = existingTrip.owner_id || existingTrip.ownerId || "";
+      existingMemberUserIds = Array.isArray(existingTrip.memberUserIds) ? existingTrip.memberUserIds : [];
+    }
   }
 
   let isTripAdmin = false;
@@ -533,11 +549,12 @@ export default async function handler(req: any, res: any) {
           const trip = payload;
           if (trip && (trip.id || tripId)) {
             const targetTripId = tripId;
-            const effectiveOwnerId = !tripExists ? userId : (trip.ownerId || userId);
+            const effectiveOwnerId = !tripExists ? userId : (existingOwnerId || trip.ownerId || userId);
             const memberUserIds = Array.from(
               new Set([
                 effectiveOwnerId,
                 userId,
+                ...(isTripAdmin ? [] : existingMemberUserIds),
                 ...(trip.memberUserIds || []),
                 ...(trip.members || []).map((m: any) => m.userId || m.id),
               ].filter(Boolean))
@@ -577,18 +594,23 @@ export default async function handler(req: any, res: any) {
               ]
             );
 
-            // Persist nested members
+            // Persist nested members (prevent non-admins from escalating roles)
             if (Array.isArray(trip.members)) {
               for (const member of trip.members) {
                 if (!member) continue;
                 const memId = member.id || member.userId || `m_${Date.now()}`;
+                const reqRole = String(member.role || "participant").toLowerCase();
+                const safeRole =
+                  !isTripAdmin && (reqRole === "owner" || reqRole === "admin")
+                    ? "participant"
+                    : member.role || "participant";
                 await pool.query(
                   `INSERT INTO public.trip_members (
                     id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
                   ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)
                   ON CONFLICT (id) DO UPDATE SET
                     name = EXCLUDED.name,
-                    role = EXCLUDED.role,
+                    role = CASE WHEN $10::boolean THEN EXCLUDED.role ELSE public.trip_members.role END,
                     avatar_color = EXCLUDED.avatar_color,
                     phone = EXCLUDED.phone,
                     email = EXCLUDED.email,
@@ -599,20 +621,42 @@ export default async function handler(req: any, res: any) {
                     targetTripId,
                     member.userId || memId,
                     member.name || "Member",
-                    member.role || "participant",
+                    safeRole,
                     member.avatarColor || "#0F6B65",
                     member.phone || "",
                     member.email || "",
                     member.status || "active",
+                    isTripAdmin,
                   ]
                 );
               }
             }
 
-            // Persist nested expenses
+            // Persist nested expenses (enforce expense ownership for non-admin participants)
             if (Array.isArray(trip.expenses)) {
               for (const expense of trip.expenses) {
                 if (!expense || !expense.id) continue;
+                if (!isTripAdmin) {
+                  const existingExpRes = await pool.query(
+                    `SELECT e.created_by, e.paid_by,
+                            EXISTS (
+                              SELECT 1 FROM public.trip_members tm
+                              WHERE tm.trip_id = e.trip_id
+                                AND (tm.user_id = $2 OR tm.id = $2)
+                                AND (tm.id = e.paid_by OR tm.id = e.created_by)
+                            ) AS is_member_owner
+                     FROM public.expenses e
+                     WHERE e.id = $1 AND e.trip_id = $3
+                     LIMIT 1;`,
+                    [expense.id, userId, targetTripId]
+                  );
+                  if (existingExpRes.rows.length > 0) {
+                    const row = existingExpRes.rows[0];
+                    const isExpenseOwner =
+                      row.created_by === userId || row.paid_by === userId || Boolean(row.is_member_owner);
+                    if (!isExpenseOwner) continue;
+                  }
+                }
                 const participantsList =
                   Array.isArray(expense.participants) && expense.participants.length > 0
                     ? expense.participants
@@ -797,8 +841,22 @@ export default async function handler(req: any, res: any) {
   } else if (type === "SAVE_MEMBER" && payload) {
     const memId = payload.id || payload.userId || `m_${Date.now()}`;
     const idx = store.trip_members.findIndex((m: any) => m.id === memId && m.trip_id === tripId);
-    if (idx >= 0) store.trip_members[idx] = { ...store.trip_members[idx], ...payload, id: memId, trip_id: tripId };
-    else store.trip_members.push({ ...payload, id: memId, trip_id: tripId });
+    const reqRole = String(payload.role || "participant").toLowerCase();
+    const safeRole =
+      !isTripAdmin && (reqRole === "owner" || reqRole === "admin")
+        ? (idx >= 0 ? store.trip_members[idx].role : "participant")
+        : (payload.role || "participant");
+    if (idx >= 0) {
+      store.trip_members[idx] = {
+        ...store.trip_members[idx],
+        ...payload,
+        role: isTripAdmin ? safeRole : store.trip_members[idx].role,
+        id: memId,
+        trip_id: tripId,
+      };
+    } else {
+      store.trip_members.push({ ...payload, role: safeRole, id: memId, trip_id: tripId });
+    }
   } else if (type === "DELETE_MEMBER") {
     const memberId = payload?.memberId || payload?.id;
     if (memberId) {

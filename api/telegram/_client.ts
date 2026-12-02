@@ -273,6 +273,89 @@ export function getTelegramWebhookSecret(): string {
 }
 
 /**
+ * Validate a Telegram webhook URL against SSRF, private/loopback/metadata addresses, and embedded credentials.
+ */
+export function validatePublicWebhookUrl(
+  rawUrl: string,
+  requireHttps = true
+): { valid: boolean; url?: string; error?: string } {
+  if (!rawUrl || typeof rawUrl !== "string") {
+    return { valid: false, error: "Webhook URL is required" };
+  }
+  const trimmed = rawUrl.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { valid: false, error: "Invalid webhook URL" };
+  }
+  if (parsed.username || parsed.password) {
+    return { valid: false, error: "Webhook URL must not contain embedded credentials" };
+  }
+  if (requireHttps) {
+    if (parsed.protocol !== "https:") {
+      return { valid: false, error: "Webhook URL must use HTTPS" };
+    }
+  } else if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return { valid: false, error: "Webhook URL must use HTTP or HTTPS" };
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const isBlockedHost =
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host === "::" ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(host) ||
+    /^(fc|fd)[0-9a-f]{2}:/i.test(host) ||
+    /^fe[89ab][0-9a-f]:/i.test(host) ||
+    host.startsWith("::ffff:");
+
+  if (isBlockedHost) {
+    return { valid: false, error: "Webhook URL cannot point to loopback, private, or metadata addresses" };
+  }
+
+  return { valid: true, url: parsed.toString() };
+}
+
+/**
+ * Derive a trusted webhook URL from server-configured origins rather than untrusted X-Forwarded-Host headers.
+ */
+export function resolveTrustedWebhookUrl(fallbackUrl?: string): string {
+  const candidates = [
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    process.env.APP_URL,
+    process.env.VERCEL_URL,
+  ]
+    .map((v) => cleanEnvValue(v))
+    .filter(Boolean);
+
+  for (const raw of candidates) {
+    const withProto = raw.startsWith("http://") || raw.startsWith("https://") ? raw : `https://${raw}`;
+    try {
+      const origin = new URL(withProto).origin;
+      const candidateWebhook = `${origin}/api/telegram/webhook`;
+      if (validatePublicWebhookUrl(candidateWebhook, true).valid) {
+        return candidateWebhook;
+      }
+    } catch {}
+  }
+
+  if (fallbackUrl && validatePublicWebhookUrl(fallbackUrl, true).valid) {
+    return fallbackUrl;
+  }
+  return "";
+}
+
+/**
  * Register public webhook URL with Telegram Bot API
  */
 export async function registerTelegramWebhook(
@@ -288,15 +371,11 @@ export async function registerTelegramWebhook(
     return { success: false, error: "TELEGRAM_WEBHOOK_SECRET is not configured" };
   }
 
-  let parsedUrl: URL;
-  try {
-    parsedUrl = new URL(webhookUrl);
-  } catch {
-    return { success: false, error: "Invalid webhook URL" };
+  const urlCheck = validatePublicWebhookUrl(webhookUrl, true);
+  if (!urlCheck.valid || !urlCheck.url) {
+    return { success: false, error: urlCheck.error || "Invalid webhook URL" };
   }
-  if (parsedUrl.protocol !== "https:") {
-    return { success: false, error: "Webhook URL must use HTTPS" };
-  }
+  const safeWebhookUrl = urlCheck.url;
 
   const url = `https://api.telegram.org/bot${token}/setWebhook`;
   try {
@@ -304,7 +383,7 @@ export async function registerTelegramWebhook(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        url: webhookUrl,
+        url: safeWebhookUrl,
         allowed_updates: ["callback_query", "message"],
         secret_token: secretToken,
       }),

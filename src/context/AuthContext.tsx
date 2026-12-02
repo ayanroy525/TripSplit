@@ -57,6 +57,27 @@ export interface LocalStoredUserRecord {
 
 const LOCAL_USERS_DB_KEY = "trip_expense_splitter_registered_users_v2";
 const ACTIVE_USER_KEY = "trip_expense_splitter_active_user_v1";
+const USER_AVATAR_KEY_PREFIX = "trip_expense_splitter_avatar_v1_";
+
+function getStoredUserAvatar(userId?: string): string | undefined {
+  if (typeof window === "undefined" || !userId) return undefined;
+  try {
+    return localStorage.getItem(`${USER_AVATAR_KEY_PREFIX}${userId}`) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function setStoredUserAvatar(userId: string, avatarUrl?: string) {
+  if (typeof window === "undefined" || !userId) return;
+  try {
+    if (avatarUrl) {
+      localStorage.setItem(`${USER_AVATAR_KEY_PREFIX}${userId}`, avatarUrl);
+    } else {
+      localStorage.removeItem(`${USER_AVATAR_KEY_PREFIX}${userId}`);
+    }
+  } catch {}
+}
 
 export function getLocalRegisteredUsers(): LocalStoredUserRecord[] {
   if (typeof window === "undefined") return [];
@@ -97,7 +118,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const stored = localStorage.getItem(ACTIVE_USER_KEY);
         if (stored) {
-          return JSON.parse(stored);
+          const parsed = JSON.parse(stored) as UserAccount;
+          if (parsed && !parsed.avatarUrl) {
+            const cachedAvatar = getStoredUserAvatar(parsed.id);
+            if (cachedAvatar) {
+              return { ...parsed, avatarUrl: cachedAvatar };
+            }
+          }
+          return parsed;
         }
       } catch (e) {}
     }
@@ -114,13 +142,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profileToast, setProfileToast] = useState<string | null>(null);
 
   const persistUser = (user: UserAccount | null) => {
-    setCurrentUser(user);
+    const hydratedUser =
+      user && !user.avatarUrl
+        ? (() => {
+            const cachedAvatar = getStoredUserAvatar(user.id);
+            return cachedAvatar ? { ...user, avatarUrl: cachedAvatar } : user;
+          })()
+        : user;
+
+    setCurrentUser(hydratedUser);
     if (typeof window !== "undefined") {
       try {
-        if (user) {
-          localStorage.setItem(ACTIVE_USER_KEY, JSON.stringify(user));
-          if (!user.id.startsWith("guest_")) {
-            linkUserToExistingTripMembers(user).catch(() => {});
+        if (hydratedUser) {
+          localStorage.setItem(ACTIVE_USER_KEY, JSON.stringify(hydratedUser));
+          if (!hydratedUser.id.startsWith("guest_")) {
+            linkUserToExistingTripMembers(hydratedUser).catch(() => {});
           }
         } else {
           localStorage.removeItem(ACTIVE_USER_KEY);
@@ -607,6 +643,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
     setCurrentUser(updated);
 
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(ACTIVE_USER_KEY, JSON.stringify(updated));
+        if ("avatarUrl" in updatedData) {
+          setStoredUserAvatar(updated.id, updated.avatarUrl);
+        }
+      } catch (e) {}
+    }
+
     try {
       const users = getLocalRegisteredUsers();
       const idx = users.findIndex((u) => u.id === updated.id);
@@ -624,33 +669,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {}
 
     try {
-      if (updatedData.name || updatedData.avatarColor || updatedData.bio || updatedData.phone) {
-        await supabase.auth.updateUser({
-          data: {
-            name: updated.name,
-            phone: updated.phone,
-            avatarColor: updated.avatarColor,
-            bio: updated.bio,
-          },
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (session?.user) {
+        if (updatedData.name || updatedData.avatarColor || updatedData.bio || updatedData.phone) {
+          await supabase.auth.updateUser({
+            data: {
+              name: updated.name,
+              phone: updated.phone,
+              avatarColor: updated.avatarColor,
+              bio: updated.bio,
+            },
+          });
+        }
+
+        const { error } = await supabase.rpc("update_my_profile", {
+          p_name: updated.name,
+          p_phone: updated.phone || null,
+          p_avatar_color: updated.avatarColor,
+          p_avatar_url: updated.avatarUrl || null,
+          p_bio: updated.bio || null,
         });
-      }
 
-      const { error } = await supabase.rpc("update_my_profile", {
-        p_name: updated.name,
-        p_phone: updated.phone || null,
-        p_avatar_color: updated.avatarColor,
-        p_avatar_url: updated.avatarUrl || null,
-        p_bio: updated.bio || null,
-      });
-
-      if (error) {
-        setProfileToast("Profile couldn't be saved.");
-        setTimeout(() => setProfileToast(null), 4000);
+        if (error) {
+          setProfileToast("Profile couldn't be saved.");
+          setTimeout(() => setProfileToast(null), 4000);
+        }
       }
     } catch (e) {
       console.warn("Could not sync updated profile to Supabase:", e);
-      setProfileToast("Profile couldn't be saved.");
-      setTimeout(() => setProfileToast(null), 4000);
     }
 
     setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));

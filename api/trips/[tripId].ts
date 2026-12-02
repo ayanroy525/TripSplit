@@ -335,7 +335,7 @@ export default async function handler(req: any, res: any) {
   let itemIdParam = String(req.query?.itemId || req.params?.itemId || "").trim();
 
   const subResourceMatch = pathname.match(
-    /^\/api\/trips\/([^/?#]+)\/(expenses|payments|trip_members|members|activities)(?:\/([^/?#]+))?\/?$/i
+    /^\/api\/trips\/([^/?#]+)\/(expenses|payments|trip_members|members|activities|invite)(?:\/([^/?#]+))?\/?$/i
   );
   if (subResourceMatch) {
     tripIdParam = decodeURIComponent(subResourceMatch[1]);
@@ -526,9 +526,9 @@ export default async function handler(req: any, res: any) {
       userId = user?.id || user?.userId || "";
     }
 
-    const userName = String(user?.name || "Traveler").trim().slice(0, 100);
-    const userEmail = String(user?.email || "").trim().toLowerCase().slice(0, 160);
-    const userPhone = String(user?.phone || "").trim().slice(0, 30);
+    let userName = String(user?.name || "Traveler").trim().slice(0, 100);
+    let userEmail = String(user?.email || "").trim().toLowerCase().slice(0, 160);
+    let userPhone = String(user?.phone || "").trim().slice(0, 30);
     const userAvatar = String(user?.avatarColor || "#0F6B65").slice(0, 64);
 
     if (!clean) {
@@ -543,6 +543,25 @@ export default async function handler(req: any, res: any) {
 
     if (pool) {
       try {
+        // Resolve verified email/phone from public.users so callers cannot spoof another member's email/phone to hijack their slot
+        let verifiedEmail = "";
+        let verifiedPhone = "";
+        try {
+          const authUserRes = await pool.query(
+            "SELECT name, email, phone FROM public.users WHERE id = $1 LIMIT 1;",
+            [userId]
+          );
+          if (authUserRes.rows[0]) {
+            verifiedEmail = String(authUserRes.rows[0].email || "").trim().toLowerCase();
+            verifiedPhone = String(authUserRes.rows[0].phone || "").trim();
+            if (authUserRes.rows[0].name) {
+              userName = String(authUserRes.rows[0].name).trim().slice(0, 100);
+            }
+            userEmail = verifiedEmail || userEmail;
+            userPhone = verifiedPhone || userPhone;
+          }
+        } catch {}
+
         const tripRes = await pool.query(
           `SELECT * FROM public.trips
            WHERE invite_code IS NOT NULL AND TRIM(invite_code) <> '' AND (
@@ -580,15 +599,24 @@ export default async function handler(req: any, res: any) {
           alreadyMember = true;
           memberId = existingMemberRes.rows[0].id;
         } else {
+          // Only claim unclaimed non-owner/non-admin placeholder rows using server-verified email/phone
           let placeholderRes: any = { rows: [] };
-          if (userEmail || userPhone) {
+          if (verifiedEmail || verifiedPhone) {
             placeholderRes = await pool.query(
-              `SELECT * FROM public.trip_members
-               WHERE trip_id = $1 AND (
-                 ($2 <> '' AND LOWER(email) = $2)
-                 OR ($3 <> '' AND phone IS NOT NULL AND RIGHT(REGEXP_REPLACE(phone, '\\D', '', 'g'), 10) = RIGHT(REGEXP_REPLACE($3, '\\D', '', 'g'), 10))
-               ) LIMIT 1;`,
-              [trip.id, userEmail, userPhone]
+              `SELECT tm.* FROM public.trip_members tm
+               WHERE tm.trip_id = $1
+                 AND LOWER(COALESCE(tm.role, 'participant')) NOT IN ('owner', 'admin')
+                 AND NOT EXISTS (
+                   SELECT 1 FROM public.users u
+                   WHERE u.id = tm.user_id AND u.id <> $4
+                 )
+                 AND (
+                   ($2 <> '' AND LOWER(TRIM(COALESCE(tm.email, ''))) = $2)
+                   OR ($3 <> '' AND tm.phone IS NOT NULL AND LENGTH(REGEXP_REPLACE($3, '\\D', '', 'g')) >= 10
+                       AND RIGHT(REGEXP_REPLACE(tm.phone, '\\D', '', 'g'), 10) = RIGHT(REGEXP_REPLACE($3, '\\D', '', 'g'), 10))
+                 )
+               LIMIT 1;`,
+              [trip.id, verifiedEmail, verifiedPhone, userId]
             );
           }
 
@@ -604,7 +632,7 @@ export default async function handler(req: any, res: any) {
                    email = COALESCE(email, $5),
                    status = 'active'
                WHERE id = $6 AND trip_id = $7;`,
-              [userId, userName, userAvatar, userPhone || null, userEmail || null, ph.id, trip.id]
+              [userId, userName, userAvatar, verifiedPhone || null, verifiedEmail || null, ph.id, trip.id]
             );
           } else {
             await pool.query(
@@ -753,9 +781,10 @@ export default async function handler(req: any, res: any) {
     tripIdParam === "link-members" ||
     pathname.includes("/api/trips/link-members")
   ) {
-    let email = String(body?.email || authResult.email || "").trim().toLowerCase();
-    let phone = String(body?.phone || "").trim();
-    let name = String(body?.name || "Traveler").trim();
+    // Derive email, phone, and name exclusively from verified server records — never trust client-supplied identifiers
+    let email = String(authResult.email || "").trim().toLowerCase();
+    let phone = "";
+    let name = String(authResult.session?.name || "Traveler").trim();
 
     if (pool) {
       try {
@@ -763,18 +792,39 @@ export default async function handler(req: any, res: any) {
           "SELECT name, email, phone FROM public.users WHERE id = $1 LIMIT 1;",
           [userId]
         );
-        if (userRes.rows[0]) {
-          email = userRes.rows[0].email || email;
-          phone = userRes.rows[0].phone || phone;
-          name = userRes.rows[0].name || name;
+        if (!userRes.rows[0]) {
+          return sendJson(res, 200, {
+            success: true,
+            linkedTripsCount: 0,
+            linkedMembersCount: 0,
+          });
+        }
+        email = String(userRes.rows[0].email || "").trim().toLowerCase();
+        phone = String(userRes.rows[0].phone || "").trim();
+        name = String(userRes.rows[0].name || name || "Traveler").trim();
+
+        if (!email && !phone) {
+          return sendJson(res, 200, {
+            success: true,
+            linkedTripsCount: 0,
+            linkedMembersCount: 0,
+          });
         }
 
-        const allMembersRes = await pool.query("SELECT * FROM public.trip_members;");
+        // Only consider placeholder member rows that are NOT already linked to another registered account
+        const allMembersRes = await pool.query(
+          `SELECT tm.* FROM public.trip_members tm
+           WHERE tm.user_id IS DISTINCT FROM $1
+             AND NOT EXISTS (
+               SELECT 1 FROM public.users u
+               WHERE u.id = tm.user_id AND u.id <> $1
+             );`,
+          [userId]
+        );
         const matchedTripIds = new Set<string>();
         let linkedMembersCount = 0;
 
         for (const row of allMembersRes.rows) {
-          if (row.user_id === userId) continue;
           const phoneMatches = phone && row.phone && phonesMatch(phone, row.phone);
           const emailMatches = email && row.email && emailsMatch(email, row.email);
           if (phoneMatches || emailMatches) {
@@ -816,7 +866,7 @@ export default async function handler(req: any, res: any) {
           }
         }
 
-        await linkUserToTripMembersInDb(userId, email, phone, name);
+        await linkUserToTripMembersInDb(pool, userId, email, phone, name);
 
         return sendJson(res, 200, {
           success: true,
@@ -865,12 +915,21 @@ export default async function handler(req: any, res: any) {
     }
 
     let tripExists = false;
+    let existingOwnerId = "";
+    let existingMemberUserIds: string[] = [];
     if (pool) {
       try {
-        const existsRes = await pool.query("SELECT id, owner_id FROM public.trips WHERE id = $1 LIMIT 1;", [
-          targetTripId,
-        ]);
-        tripExists = existsRes.rows.length > 0;
+        const existsRes = await pool.query(
+          "SELECT id, owner_id, member_user_ids FROM public.trips WHERE id = $1 LIMIT 1;",
+          [targetTripId]
+        );
+        if (existsRes.rows.length > 0) {
+          tripExists = true;
+          existingOwnerId = existsRes.rows[0].owner_id || "";
+          existingMemberUserIds = Array.isArray(existsRes.rows[0].member_user_ids)
+            ? existsRes.rows[0].member_user_ids
+            : [];
+        }
       } catch {
         if (process.env.NODE_ENV === "production") {
           return sendJson(res, 503, { success: false, error: "Database unavailable" });
@@ -878,9 +937,15 @@ export default async function handler(req: any, res: any) {
       }
     } else {
       const store = getLocalStore();
-      tripExists = store.trips.some((t: any) => t.id === targetTripId);
+      const existingTrip = store.trips.find((t: any) => t.id === targetTripId);
+      if (existingTrip) {
+        tripExists = true;
+        existingOwnerId = existingTrip.owner_id || existingTrip.ownerId || "";
+        existingMemberUserIds = Array.isArray(existingTrip.memberUserIds) ? existingTrip.memberUserIds : [];
+      }
     }
 
+    let canManageTripRoles = true;
     if (!tripExists) {
       if (trip.ownerId && trip.ownerId !== userId) {
         logSecurityEvent("PERMISSION_DENIED", {
@@ -920,14 +985,16 @@ export default async function handler(req: any, res: any) {
           error: "Access denied: Viewers have read-only access to this trip.",
         });
       }
+      canManageTripRoles = Boolean(authCheck.isOwner || authCheck.role === "admin" || authCheck.role === "owner");
     }
 
-    const effectiveOwnerId = !tripExists ? userId : trip.ownerId || trip.owner_id || userId;
+    const effectiveOwnerId = !tripExists ? userId : existingOwnerId || trip.ownerId || trip.owner_id || userId;
     const memberUserIds = Array.from(
       new Set(
         [
           effectiveOwnerId,
           userId,
+          ...(canManageTripRoles ? [] : existingMemberUserIds),
           ...(trip.memberUserIds || trip.member_user_ids || []),
           ...(trip.members || []).map((m: any) => m.userId || m.user_id || m.id),
         ].filter(Boolean)
@@ -975,13 +1042,18 @@ export default async function handler(req: any, res: any) {
           for (const member of trip.members) {
             if (!member) continue;
             const memId = member.id || member.userId || member.user_id || `m_${Date.now()}`;
+            const reqRole = String(member.role || "participant").toLowerCase();
+            const safeRole =
+              !canManageTripRoles && (reqRole === "owner" || reqRole === "admin")
+                ? "participant"
+                : member.role || "participant";
             await pool.query(
               `INSERT INTO public.trip_members (
                 id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
               ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)
               ON CONFLICT (id) DO UPDATE SET
                 name = EXCLUDED.name,
-                role = EXCLUDED.role,
+                role = CASE WHEN $10::boolean THEN EXCLUDED.role ELSE public.trip_members.role END,
                 avatar_color = EXCLUDED.avatar_color,
                 phone = EXCLUDED.phone,
                 email = EXCLUDED.email,
@@ -992,11 +1064,12 @@ export default async function handler(req: any, res: any) {
                 targetTripId,
                 member.userId || member.user_id || memId,
                 member.name || "Member",
-                member.role || "participant",
+                safeRole,
                 member.avatarColor || member.avatar_color || "#0F6B65",
                 member.phone || "",
                 member.email || "",
                 member.status || "active",
+                canManageTripRoles,
               ]
             );
           }
@@ -1005,6 +1078,27 @@ export default async function handler(req: any, res: any) {
         if (Array.isArray(trip.expenses)) {
           for (const exp of trip.expenses) {
             if (!exp || !exp.id) continue;
+            if (!canManageTripRoles) {
+              const existingExpRes = await pool.query(
+                `SELECT e.created_by, e.paid_by,
+                        EXISTS (
+                          SELECT 1 FROM public.trip_members tm
+                          WHERE tm.trip_id = e.trip_id
+                            AND (tm.user_id = $2 OR tm.id = $2)
+                            AND (tm.id = e.paid_by OR tm.id = e.created_by)
+                        ) AS is_member_owner
+                 FROM public.expenses e
+                 WHERE e.id = $1 AND e.trip_id = $3
+                 LIMIT 1;`,
+                [exp.id, userId, targetTripId]
+              );
+              if (existingExpRes.rows.length > 0) {
+                const row = existingExpRes.rows[0];
+                const isExpenseOwner =
+                  row.created_by === userId || row.paid_by === userId || Boolean(row.is_member_owner);
+                if (!isExpenseOwner) continue;
+              }
+            }
             await upsertExpenseInDb(targetTripId, exp, exp.createdBy || exp.created_by || userId);
           }
         }
@@ -1071,7 +1165,7 @@ export default async function handler(req: any, res: any) {
 
   const isTripAdmin = Boolean(authCheck.isOwner || authCheck.role === "admin" || authCheck.role === "owner");
 
-  // 5. Handle Sub-resource Endpoints: /api/trips/:tripId/(expenses|payments|trip_members|members|activities)
+  // 5. Handle Sub-resource Endpoints: /api/trips/:tripId/(expenses|payments|trip_members|members|activities|invite)
   if (resourceParam) {
     if (authCheck.role === "viewer" && req.method !== "GET") {
       logSecurityEvent("PERMISSION_DENIED", {
@@ -1524,6 +1618,118 @@ export default async function handler(req: any, res: any) {
         store.activities = store.activities.filter((a: any) => !(a.id === actId && a.trip_id === tripId));
         saveLocalStore(store);
         return sendJson(res, 200, { success: true, activityId: actId });
+      }
+    }
+
+    // 5E. INVITE CODE MANAGEMENT (Owner only: POST regenerate, DELETE revoke)
+    if (resourceParam === "invite") {
+      if (!authCheck.isOwner && authCheck.role !== "owner") {
+        logSecurityEvent("PERMISSION_DENIED", {
+          scope: "manage-invite-non-owner",
+          userId,
+          tripId,
+          method: req.method,
+          ip: clientIp,
+        });
+        return sendJson(res, 403, {
+          success: false,
+          error: "Access denied: Only the trip owner can manage invite codes.",
+        });
+      }
+
+      if (req.method === "POST") {
+        const newCode = generateSecureInviteCode();
+        const newExpiry = getDefaultInviteExpiryIso();
+
+        if (pool) {
+          try {
+            const updateRes = await pool.query(
+              `UPDATE public.trips
+               SET invite_code = $1, invite_expires_at = $2, updated_at = NOW()
+               WHERE id = $3
+               RETURNING id, invite_code, invite_expires_at;`,
+              [newCode, newExpiry, tripId]
+            );
+            if (updateRes.rows.length === 0) {
+              return sendJson(res, 404, { success: false, error: "Trip not found" });
+            }
+            return sendJson(res, 200, {
+              success: true,
+              inviteCode: updateRes.rows[0].invite_code,
+              inviteExpiresAt: updateRes.rows[0].invite_expires_at,
+            });
+          } catch {
+            if (process.env.NODE_ENV === "production") {
+              return sendJson(res, 503, { success: false, error: "Database unavailable" });
+            }
+          }
+        }
+
+        const store = getLocalStore();
+        const idx = store.trips.findIndex((t: any) => t.id === tripId);
+        if (idx < 0) {
+          return sendJson(res, 404, { success: false, error: "Trip not found" });
+        }
+        store.trips[idx] = {
+          ...store.trips[idx],
+          inviteCode: newCode,
+          invite_code: newCode,
+          inviteExpiresAt: newExpiry,
+          invite_expires_at: newExpiry,
+          updated_at: new Date().toISOString(),
+        };
+        saveLocalStore(store);
+        return sendJson(res, 200, {
+          success: true,
+          inviteCode: newCode,
+          inviteExpiresAt: newExpiry,
+        });
+      }
+
+      if (req.method === "DELETE") {
+        if (pool) {
+          try {
+            const updateRes = await pool.query(
+              `UPDATE public.trips
+               SET invite_code = NULL, invite_expires_at = NULL, updated_at = NOW()
+               WHERE id = $1
+               RETURNING id;`,
+              [tripId]
+            );
+            if (updateRes.rows.length === 0) {
+              return sendJson(res, 404, { success: false, error: "Trip not found" });
+            }
+            return sendJson(res, 200, {
+              success: true,
+              inviteCode: null,
+              inviteExpiresAt: null,
+            });
+          } catch {
+            if (process.env.NODE_ENV === "production") {
+              return sendJson(res, 503, { success: false, error: "Database unavailable" });
+            }
+          }
+        }
+
+        const store = getLocalStore();
+        const idx = store.trips.findIndex((t: any) => t.id === tripId);
+        if (idx < 0) {
+          return sendJson(res, 404, { success: false, error: "Trip not found" });
+        }
+        store.trips[idx] = {
+          ...store.trips[idx],
+          inviteCode: undefined,
+          invite_code: null,
+          inviteExpiresAt: undefined,
+          invite_expires_at: null,
+          updated_at: new Date().toISOString(),
+        };
+        saveLocalStore(store);
+        return sendJson(res, 200, {
+          success: true,
+          inviteCode: null,
+          inviteExpiresAt: null,
+        });
       }
     }
 

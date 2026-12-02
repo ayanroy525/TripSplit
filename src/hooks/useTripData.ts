@@ -196,12 +196,36 @@ export function useTripData({ authUser, onNotify }: UseTripDataOptions) {
     return trips.filter((t) => isUserAuthorizedForTrip(t, effectiveUid));
   }, [trips, authUser?.id, currentUserId]);
 
-  // Active Trip resolution
+  // Active Trip resolution (enrich logged-in user's member avatar with profile photo)
   const trip = useMemo(() => {
     if (userTrips.length === 0) return null;
-    const found = userTrips.find((t) => t.id === activeTripId);
-    return found || userTrips[0] || null;
-  }, [userTrips, activeTripId]);
+    const found = userTrips.find((t) => t.id === activeTripId) || userTrips[0] || null;
+    if (!found || !authUser) return found;
+
+    const normalizedEmail = authUser.email?.trim().toLowerCase();
+    const normalizedName = authUser.name?.trim().toLowerCase();
+    let changed = false;
+
+    const enrichedMembers = (found.members || []).map((m) => {
+      const isAuthMember =
+        m.id === authUser.id ||
+        m.userId === authUser.id ||
+        (normalizedEmail && m.email && m.email.trim().toLowerCase() === normalizedEmail) ||
+        (normalizedName && m.name && m.name.trim().toLowerCase() === normalizedName);
+
+      if (isAuthMember && m.avatarUrl !== authUser.avatarUrl) {
+        changed = true;
+        return {
+          ...m,
+          avatarUrl: authUser.avatarUrl,
+          avatarColor: authUser.avatarColor || m.avatarColor,
+        };
+      }
+      return m;
+    });
+
+    return changed ? { ...found, members: enrichedMembers } : found;
+  }, [userTrips, activeTripId, authUser]);
 
   // Helper to update active trip locally
   const updateActiveTrip = (updatedTrip: Trip) => {
@@ -248,6 +272,7 @@ export function useTripData({ authUser, onNotify }: UseTripDataOptions) {
         return {
           ...match,
           userId: match.userId || authUser?.id || effectiveUid,
+          avatarUrl: match.avatarUrl || authUser?.avatarUrl,
         };
       }
     }
@@ -258,6 +283,7 @@ export function useTripData({ authUser, onNotify }: UseTripDataOptions) {
       name: effectiveName,
       role: trip?.ownerId === effectiveUid ? ("admin" as const) : ("participant" as const),
       avatarColor: effectiveColor,
+      avatarUrl: authUser?.avatarUrl,
       phone: effectivePhone,
       joinedAt: new Date().toISOString(),
       status: "active" as const,

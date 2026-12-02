@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Crown, Eye, UserCircle2, X, Shield } from "lucide-react";
 import { Member, Role } from "../types";
 import { C, CATEGORY_META, getCategoryMeta } from "../utils/constants";
@@ -9,6 +9,7 @@ export function Avatar({
   name,
   color,
   avatarColor,
+  avatarUrl,
   size = 36,
   showName = false,
   className = "",
@@ -17,13 +18,22 @@ export function Avatar({
   name?: string;
   color?: string;
   avatarColor?: string;
+  avatarUrl?: string;
   size?: number;
   showName?: boolean;
   className?: string;
 }) {
   const finalName = member?.name || name || "?";
   const finalColor = member?.avatarColor || color || avatarColor || C.teal;
+  const finalAvatarUrl = avatarUrl || member?.avatarUrl;
   const initial = finalName ? finalName.charAt(0).toUpperCase() : "?";
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [finalAvatarUrl]);
+
+  const showImage = Boolean(finalAvatarUrl && !imgError);
 
   return (
     <div className={`inline-flex items-center gap-2 ${className}`}>
@@ -33,7 +43,7 @@ export function Avatar({
           width: size,
           height: size,
           borderRadius: "50%",
-          background: finalColor,
+          background: showImage ? C.paperDark : finalColor,
           color: "#ffffff",
           display: "flex",
           alignItems: "center",
@@ -42,9 +52,24 @@ export function Avatar({
           fontSize: Math.max(10, Math.round(size * 0.42)),
           flexShrink: 0,
           userSelect: "none",
+          overflow: "hidden",
         }}
       >
-        {initial}
+        {showImage ? (
+          <img
+            src={finalAvatarUrl}
+            alt={finalName}
+            onError={() => setImgError(true)}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              display: "block",
+            }}
+          />
+        ) : (
+          initial
+        )}
       </div>
       {showName && (
         <span style={{ fontSize: 14, fontWeight: 700, color: C.ink }}>
@@ -240,8 +265,8 @@ export function TicketCard({
         border: `1px solid ${highlight ? C.teal : C.line}`,
         borderRadius: 16,
         boxShadow: highlight
-          ? "0 4px 16px rgba(15, 107, 101, 0.12)"
-          : "0 2px 8px rgba(0, 0, 0, 0.04)",
+          ? "0 2px 8px rgba(15, 118, 110, 0.08)"
+          : "0 1px 2px rgba(0, 0, 0, 0.03)",
         overflow: "hidden",
         transition: "border-color .15s, box-shadow .15s",
         ...style,

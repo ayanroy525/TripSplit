@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { setCorsHeaders, sendJson, verifyAdminRequest, timingSafeCompare, logSecurityEvent, getClientIp } from "../_shared.js";
 import type { ApiRequest, ApiResponse, TelegramUpdate } from "../_types.js";
-import { getTelegramConfig, getTelegramWebhookSecret, registerTelegramWebhook, saveTelegramConfig } from "./_client.js";
+import {
+  getTelegramConfig,
+  getTelegramWebhookSecret,
+  registerTelegramWebhook,
+  saveTelegramConfig,
+  validatePublicWebhookUrl,
+} from "./_client.js";
 import { processTelegramUpdate } from "./_processor.js";
 import { startTelegramPoller, recordDetectedTelegramUser } from "./_poller.js";
 
@@ -25,14 +31,36 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
     const queryUrl = req.query?.url || "";
     if (queryUrl && typeof queryUrl === "string") {
+      // Prevent cross-site GET navigation CSRF from overwriting webhook URL or exfiltrating webhook secret
+      const requestedWith = String(
+        req.headers?.["x-requested-with"] || req.headers?.["X-Requested-With"] || ""
+      ).trim();
+      if (!requestedWith) {
+        logSecurityEvent("CSRF_REJECTED", {
+          scope: "TELEGRAM_WEBHOOK_GET_REGISTER",
+          ip: getClientIp(req),
+        });
+        return sendJson(res, 403, {
+          success: false,
+          error: "CSRF validation failed: missing X-Requested-With header",
+        });
+      }
+
       const parsedUrl = webhookUrlQuerySchema.safeParse(queryUrl);
       if (!parsedUrl.success) {
         return sendJson(res, 400, { success: false, error: "Invalid webhook URL parameter" });
       }
-      const cleanUrl = parsedUrl.data;
-      if (!cleanUrl.startsWith("https://") && process.env.NODE_ENV === "production") {
-        return sendJson(res, 400, { success: false, error: "Webhook URL must use HTTPS" });
+      const urlCheck = validatePublicWebhookUrl(
+        parsedUrl.data,
+        process.env.NODE_ENV === "production"
+      );
+      if (!urlCheck.valid || !urlCheck.url) {
+        return sendJson(res, 400, {
+          success: false,
+          error: urlCheck.error || "Invalid webhook URL parameter",
+        });
       }
+      const cleanUrl = urlCheck.url;
       try {
         await saveTelegramConfig({ webhookUrl: cleanUrl });
         if (process.env.VERCEL || cleanUrl.startsWith("https://")) {

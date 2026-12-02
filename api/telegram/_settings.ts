@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { setCorsHeaders, sendJson, verifyAdminRequest, parseBody, validateWithSchema } from "../_shared.js";
 import type { ApiRequest, ApiResponse } from "../_types.js";
-import { getTelegramConfig, saveTelegramConfig, registerTelegramWebhook } from "./_client.js";
+import {
+  getTelegramConfig,
+  saveTelegramConfig,
+  registerTelegramWebhook,
+  resolveTrustedWebhookUrl,
+  validatePublicWebhookUrl,
+} from "./_client.js";
 
 const settingsPostSchema = z.object({
   dailyEnabled: z.boolean().optional(),
@@ -29,10 +35,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const configured = Boolean(config.botToken && config.chatId);
 
       if (configured && process.env.VERCEL) {
-        const host = req.headers?.["x-forwarded-host"] || req.headers?.host;
-        const proto = req.headers?.["x-forwarded-proto"] || "https";
-        const targetWebhook = host ? `${proto}://${host}/api/telegram/webhook` : config.webhookUrl;
-        if (targetWebhook && targetWebhook.startsWith("https://")) {
+        const targetWebhook = resolveTrustedWebhookUrl(config.webhookUrl);
+        if (targetWebhook) {
           await registerTelegramWebhook(targetWebhook).catch(() => {});
         }
       }
@@ -54,6 +58,15 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       }
 
       const { dailyEnabled, webhookUrl } = parsed.data;
+      if (webhookUrl) {
+        const urlCheck = validatePublicWebhookUrl(webhookUrl, process.env.NODE_ENV === "production");
+        if (!urlCheck.valid) {
+          return sendJson(res, 400, {
+            configured: false,
+            error: urlCheck.error || "Invalid webhook URL",
+          });
+        }
+      }
       const updated = await saveTelegramConfig({
         dailyEnabled,
         webhookUrl,

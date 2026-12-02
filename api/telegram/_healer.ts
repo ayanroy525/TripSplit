@@ -247,7 +247,7 @@ export async function healMissingTables(): Promise<{ success: boolean; actions: 
 
   const actions: string[] = [];
   try {
-    // 1. health_checks table
+    // 1. health_checks table (strictly service_role only)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS public.health_checks (
         id VARCHAR(50) PRIMARY KEY,
@@ -261,11 +261,13 @@ export async function healMissingTables(): Promise<{ success: boolean; actions: 
         executed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_health_checks_executed_at ON public.health_checks (executed_at DESC);
-      GRANT ALL ON TABLE public.health_checks TO anon, authenticated, service_role;
+      ALTER TABLE public.health_checks ENABLE ROW LEVEL SECURITY;
+      REVOKE ALL ON TABLE public.health_checks FROM anon, authenticated;
+      GRANT ALL ON TABLE public.health_checks TO service_role;
     `);
-    actions.push("Verified & secured public.health_checks table & index");
+    actions.push("Verified & secured public.health_checks table & index (service_role only)");
 
-    // 2. health_checks_config table
+    // 2. health_checks_config table (contains Telegram bot token; strictly service_role only)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS public.health_checks_config (
         id VARCHAR(50) PRIMARY KEY DEFAULT 'default',
@@ -275,9 +277,11 @@ export async function healMissingTables(): Promise<{ success: boolean; actions: 
         webhook_url TEXT,
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
       );
-      GRANT ALL ON TABLE public.health_checks_config TO anon, authenticated, service_role;
+      ALTER TABLE public.health_checks_config ENABLE ROW LEVEL SECURITY;
+      REVOKE ALL ON TABLE public.health_checks_config FROM anon, authenticated;
+      GRANT ALL ON TABLE public.health_checks_config TO service_role;
     `);
-    actions.push("Verified & secured public.health_checks_config table");
+    actions.push("Verified & secured public.health_checks_config table (service_role only)");
 
     return { success: true, actions };
   } catch (err: any) {

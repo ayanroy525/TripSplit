@@ -1,12 +1,10 @@
 import React, { useState } from "react";
 import {
-  MapPin,
+  ArrowLeft,
   ChevronDown,
   MoreVertical,
-  Banknote,
   Compass,
   Plus,
-  Activity,
 } from "lucide-react";
 import {
   Member,
@@ -22,22 +20,20 @@ import { getTripPermissions } from "./utils/permissions";
 import { setSentryTripTag } from "./utils/sentry";
 
 // Views (Initial & Core)
+import { TripsHomeView } from "./components/TripsHomeView";
 import { HomeDashboardView } from "./components/HomeDashboardView";
 import { ExpensesListView } from "./components/ExpensesListView";
 import { BalanceView } from "./components/BalanceView";
-import { EmptyTripStateView } from "./components/EmptyTripStateView";
 import { LoginPage } from "./components/LoginPage";
 
 // Shell & Navigation Components
+import { Avatar } from "./components/Atoms";
 import { BottomNavigation } from "./components/BottomNavigation";
 import { NotificationBell } from "./components/NotificationBell";
 import { NotificationToastContainer } from "./components/NotificationToastContainer";
 import { OfflineSyncBanner } from "./components/OfflineSyncBanner";
 
-// Lazy-loaded Views (Heavy chart and auxiliary tabs)
-const AnalyticsView = React.lazy(() =>
-  import("./components/AnalyticsView").then((m) => ({ default: m.AnalyticsView }))
-);
+// Lazy-loaded Views (Auxiliary tabs)
 const PeopleView = React.lazy(() =>
   import("./components/PeopleView").then((m) => ({ default: m.PeopleView }))
 );
@@ -152,6 +148,7 @@ export default function App() {
   });
 
   // 3. UI Presentation States
+  const [isInsideTrip, setIsInsideTrip] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>("home");
   const isAdmin = Boolean(
     authUser?.email && authUser.email.toLowerCase() === "ayanroy525@gmail.com"
@@ -206,6 +203,22 @@ export default function App() {
     }
   };
 
+  // Enter a particular trip from the Home trips list
+  const handleEnterTrip = (tripId: string) => {
+    setActiveTripId(tripId);
+    setActiveTab("home");
+    setIsInsideTrip(true);
+  };
+
+  // Step-by-step Back navigation: sub-tab -> Trip Overview -> Home (All Trips)
+  const handleGoBack = () => {
+    if (activeTab !== "home") {
+      setActiveTab("home");
+    } else {
+      setIsInsideTrip(false);
+    }
+  };
+
   // WhatsApp reminder trigger
   const handleSendWhatsAppReminder = (debtor: Member, amt: number) => {
     const payload = buildWhatsAppReminderPayload(debtor, amt);
@@ -240,370 +253,293 @@ export default function App() {
     return <LoginPage />;
   }
 
-  // 6. Empty Trips State
-  if (!trip) {
-    return (
-      <div className="min-h-screen bg-[var(--c-paper,#0F172A)] text-[var(--c-ink,#F8FAFC)]">
-        <EmptyTripStateView
-          authUser={authUser}
-          onOpenJoinModal={() => setIsJoinTripModalOpen(true)}
-          onOpenCreateTrip={() => setIsTripsHubModalOpen(true)}
-          onOpenUserProfile={() => setIsUserProfileOpen(true)}
-          onOpenHealthModal={isAdmin ? () => setIsHealthModalOpen(true) : undefined}
-          onLogout={() => logout()}
-          onJoinSuccess={(joinedTrip) => {
-            if (!trips.find((t) => t.id === joinedTrip.id)) {
-              setTrips((prev) => [joinedTrip, ...prev]);
-            } else {
-              setTrips((prev) => prev.map((t) => (t.id === joinedTrip.id ? joinedTrip : t)));
-            }
-            setActiveTripId(joinedTrip.id);
-            setIsJoinTripModalOpen(false);
-          }}
-        />
+  const showTripDetail = Boolean(isInsideTrip && trip);
 
-        <React.Suspense fallback={null}>
-          {isUserProfileOpen && (
-            <UserProfileModal
-              isOpen={isUserProfileOpen}
-              onClose={() => setIsUserProfileOpen(false)}
-              onOpenAuthPage={() => {
-                logout();
-                setIsUserProfileOpen(false);
-              }}
-            />
-          )}
+  const currentSectionLabel =
+    activeTab === "expenses"
+      ? "Expenses"
+      : activeTab === "settlement" || activeTab === "balances" || activeTab === "settlements" || activeTab === "analytics"
+      ? "Balance & Insights"
+      : activeTab === "people" || activeTab === "members"
+      ? "People"
+      : activeTab === "activity"
+      ? "Activity"
+      : "Trip Overview";
 
-          {isJoinTripModalOpen && (
-            <JoinTripModal
-              currentTrip={null}
-              initialCode={initialJoinCode}
-              onClose={() => setIsJoinTripModalOpen(false)}
-              onJoinTripSuccess={(joinedTrip) => {
-                if (!trips.find((t) => t.id === joinedTrip.id)) {
-                  setTrips((prev) => [joinedTrip, ...prev]);
-                } else {
-                  setTrips((prev) => prev.map((t) => (t.id === joinedTrip.id ? joinedTrip : t)));
-                }
-                setActiveTripId(joinedTrip.id);
-                setIsJoinTripModalOpen(false);
-              }}
-            />
-          )}
+  const displayName = showTripDetail ? currentUser.name : authUser.name;
+  const displayAvatarColor = showTripDetail
+    ? currentUser.avatarColor || "#0F766E"
+    : authUser.avatarColor || "#0F766E";
+  const displayAvatarUrl = showTripDetail
+    ? currentUser.avatarUrl || authUser.avatarUrl
+    : authUser.avatarUrl;
 
-          {isTripsHubModalOpen && (
-            <TripsHubModal
-              trips={userTrips}
-              activeTripId={activeTripId}
-              onSelectTrip={(id) => {
-                setActiveTripId(id);
-                setIsTripsHubModalOpen(false);
-              }}
-              onCreateTrip={async (newTrip) => {
-                await handleCreateTrip(newTrip);
-                setIsTripsHubModalOpen(false);
-              }}
-              onDeleteTrip={handleDeleteTrip}
-              onOpenJoinModal={() => {
-                setIsTripsHubModalOpen(false);
-                setIsJoinTripModalOpen(true);
-              }}
-              onClose={() => setIsTripsHubModalOpen(false)}
-            />
-          )}
-
-          {isAdmin && isHealthModalOpen && (
-            <SystemHealthModal
-              isOpen={isHealthModalOpen}
-              onClose={() => setIsHealthModalOpen(false)}
-            />
-          )}
-        </React.Suspense>
-      </div>
-    );
-  }
-
-  // 7. Main Application Shell
+  // 6. Main Application Shell (Home = All Trips List; Inside Trip = Trip Details + Back Button)
   return (
-    <div className="min-h-screen bg-[var(--c-paper,#070D19)] text-[var(--c-ink,#F8FAFC)] pb-28 md:pb-12">
+    <div
+      className={`min-h-screen bg-[var(--c-paper)] text-[var(--c-ink)] ${
+        showTripDetail ? "pb-28 md:pb-12" : "pb-12"
+      }`}
+    >
       <OfflineSyncBanner />
       {/* Top App Bar */}
       <header
-        className="sticky top-0 z-30 w-full shrink-0 backdrop-blur-xl"
+        className="sticky top-0 z-30 w-full shrink-0 backdrop-blur-xl border-b border-[var(--c-line)]"
         style={{
-          backgroundColor: "var(--c-glass-header, rgba(7, 13, 25, 0.8))",
-          borderBottom: "1px solid var(--c-line, rgba(148, 163, 184, 0.18))",
-          boxShadow: "0 8px 30px -12px rgba(0, 0, 0, 0.15)",
+          backgroundColor: "var(--c-glass-header)",
         }}
       >
-        <div className="max-w-4xl mx-auto px-3 sm:px-6 h-15 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
-          {/* Left: Trip Identity & Hub trigger */}
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 overflow-hidden">
-            <button
-              id="btn-header-trips-hub-icon"
-              type="button"
-              onClick={() => setIsTripsHubModalOpen(true)}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform hover:scale-105 cursor-pointer overflow-hidden"
-              style={{
-                background: "linear-gradient(135deg, #0D7A72 0%, #14B8A6 100%)",
-                color: "#FFFFFF",
-                boxShadow: "0 4px 14px rgba(20, 184, 166, 0.35)",
-                border: "1px solid rgba(45, 212, 191, 0.4)",
-                padding: 0,
-              }}
-              title="Open Trips Hub (Switch or create trips)"
-            >
-              <img
-                src="/assets/brand/tripsplit-logo-icon.jpg"
-                alt="TripSplit Logo"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-            </button>
-
-            <div className="min-w-0 flex flex-col justify-center flex-1 overflow-hidden">
-              <div className="flex items-center gap-1.5 min-w-0">
+        <div className="max-w-4xl mx-auto px-3.5 sm:px-6 h-14 sm:h-15 flex items-center justify-between gap-2 sm:gap-3">
+          {/* Left: Back Button (when inside a trip) OR Brand Logo (when on Home trips list) */}
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
+            {showTripDetail && trip ? (
+              <>
                 <button
-                  id="btn-header-trip-title"
+                  id="btn-header-back"
                   type="button"
-                  onClick={() => setIsTripsHubModalOpen(true)}
-                  className="text-[14px] sm:text-base font-extrabold tracking-tight truncate cursor-pointer text-left transition-opacity hover:opacity-80 min-w-0"
-                  style={{ color: "var(--c-ink, #F8FAFC)" }}
-                  title="Click to view all trips"
+                  onClick={handleGoBack}
+                  aria-label={activeTab !== "home" ? "Back to trip overview" : "Back to all trips"}
+                  title={activeTab !== "home" ? "Back to Trip Overview" : "Back to All Trips"}
+                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border border-[var(--c-line)] bg-[var(--c-card)] text-[var(--c-ink)] transition-colors cursor-pointer hover:border-[var(--c-teal)] active:scale-95"
                 >
-                  {trip.title}
+                  <ArrowLeft size={18} strokeWidth={2.25} />
                 </button>
 
-                <span
-                  className="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase shrink-0 font-mono-tabular leading-none"
-                  style={{
-                    backgroundColor: "var(--c-paperDark, #111B2E)",
-                    color: "var(--c-marigold, #FBBF24)",
-                    border: "1px solid var(--c-line, rgba(148, 163, 184, 0.18))",
-                  }}
-                >
-                  {trip.currency || "INR"}
-                </span>
+                <div className="min-w-0 flex flex-col justify-center flex-1 overflow-hidden">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      id="header-trip-title"
+                      className="text-[15px] font-bold tracking-tight truncate min-w-0 text-[var(--c-ink)]"
+                    >
+                      {trip.title}
+                    </span>
 
-                <button
-                  type="button"
-                  onClick={() => setIsTripsHubModalOpen(true)}
-                  className="hidden sm:inline-flex px-2 py-0.5 rounded-lg text-[10px] font-bold items-center gap-1 cursor-pointer transition-opacity hover:opacity-80 shrink-0"
-                  style={{
-                    backgroundColor: "var(--c-badge-yellow-bg, rgba(251, 191, 36, 0.14))",
-                    color: "var(--c-badge-yellow-text, #FBBF24)",
-                    border: "1px solid var(--c-marigold, #FBBF24)",
-                  }}
-                  title="Switch or manage trips in Trips Hub"
-                >
-                  <Compass size={11} />
-                  <span>Hub</span>
-                </button>
-              </div>
+                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold uppercase shrink-0 font-mono-tabular leading-none bg-[var(--c-paperDark)] text-[var(--c-inkSoft)]">
+                      {trip.currency || "INR"}
+                    </span>
+                  </div>
 
-              <div
-                className="flex items-center gap-1 text-[11px] font-medium truncate mt-0.5"
-                style={{ color: "var(--c-inkSoft, #94A3B8)" }}
-              >
-                <MapPin size={11} style={{ color: "var(--c-teal, #2DD4BF)" }} className="shrink-0" />
-                <span className="truncate">{trip.location}</span>
-              </div>
-            </div>
+                  <div className="text-[11px] font-medium truncate text-[var(--c-inkSoft)]">
+                    {currentSectionLabel}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 overflow-hidden border border-[var(--c-line)]">
+                  <img
+                    src="/assets/brand/tripsplit-logo-icon.jpg"
+                    alt="TripSplit Logo"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+
+                <div className="min-w-0 flex flex-col justify-center flex-1 overflow-hidden">
+                  <span className="text-[15px] font-bold tracking-tight truncate text-[var(--c-ink)]">
+                    TripSplit
+                  </span>
+                </div>
+              </>
+            )}
           </div>
 
-          {/* Right: User Switcher Pill + Notification Bell + More Menu Dots */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Right: User Profile + Notification Bell + More Menu Dots */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               id="btn-user-profile-menu"
               type="button"
               onClick={() => setIsUserProfileOpen(true)}
-              className="h-9 flex items-center gap-1 sm:gap-1.5 rounded-xl px-2 sm:px-2.5 transition-all cursor-pointer shadow-xs hover:opacity-85 shrink-0"
-              style={{
-                backgroundColor: "var(--c-paperDark, #111B2E)",
-                border: "1px solid var(--c-line, rgba(148, 163, 184, 0.18))",
-              }}
-              title={`Logged in as ${currentUser.name}. Click to view profile.`}
+              className="h-9 flex items-center gap-1.5 rounded-xl px-2 sm:px-2.5 border border-[var(--c-line)] bg-[var(--c-card)] transition-colors cursor-pointer hover:border-[var(--c-teal)] shrink-0"
+              title={`Logged in as ${displayName}. Click to view profile.`}
             >
-              <div
-                className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-extrabold text-white shrink-0"
-                style={{
-                  backgroundColor: currentUser.avatarColor || "#E39A2D",
-                  textShadow: "0px 1px 2px rgba(0,0,0,0.5)",
-                }}
-              >
-                {currentUser.name.charAt(0).toUpperCase()}
-              </div>
-              <span className="hidden sm:inline text-xs font-bold max-w-[100px] truncate" style={{ color: "var(--c-ink, #F8FAFC)" }}>
-                {currentUser.name}
+              <Avatar
+                name={displayName}
+                avatarColor={displayAvatarColor}
+                avatarUrl={displayAvatarUrl}
+                size={22}
+              />
+              <span className="hidden sm:inline text-xs font-semibold max-w-[100px] truncate text-[var(--c-ink)]">
+                {displayName}
               </span>
-              <ChevronDown size={12} style={{ color: "var(--c-inkSoft, #94A3B8)" }} />
+              <ChevronDown size={12} className="text-[var(--c-inkSoft)]" />
             </button>
 
-            <NotificationBell onClick={() => setIsNotificationsOpen(true)} />
+            {trip && <NotificationBell onClick={() => setIsNotificationsOpen(true)} />}
 
             <button
               id="btn-open-trip-more-menu"
               type="button"
               onClick={() => setIsMoreMenuOpen(true)}
-              className="w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shadow-xs hover:opacity-85 shrink-0"
-              style={{
-                backgroundColor: "var(--c-paperDark, #111B2E)",
-                border: "1px solid var(--c-line, rgba(148, 163, 184, 0.18))",
-                color: "var(--c-ink, #F8FAFC)",
-              }}
+              className="w-9 h-9 rounded-xl flex items-center justify-center border border-[var(--c-line)] bg-[var(--c-card)] text-[var(--c-ink)] transition-colors cursor-pointer hover:border-[var(--c-teal)] shrink-0"
               title="More options & settings"
             >
-              <MoreVertical size={16} />
+              <MoreVertical size={15} />
             </button>
           </div>
         </div>
 
-        {/* Desktop Navigation Tabs (hidden on mobile since BottomNavigation is present) */}
-        <nav className="hidden md:flex items-center gap-1.5 border-t border-[var(--c-line)] px-6 py-2 text-xs font-bold max-w-4xl mx-auto overflow-x-auto no-scrollbar">
-          {[
-            { id: "home", label: "Dashboard" },
-            { id: "expenses", label: `Expenses (${activeExpenses.length})` },
-            { id: "settlement", label: `Settlements ${simplifiedDebts.length > 0 ? `(${simplifiedDebts.length})` : ""}` },
-            { id: "people", label: `People (${trip.members.length})` },
-            { id: "analytics", label: "Analytics" },
-            { id: "activity", label: "Activity" },
-          ].map((tab) => {
-            const isActive =
-              activeTab === tab.id ||
-              (tab.id === "settlement" && (activeTab === "balances" || activeTab === "settlements")) ||
-              (tab.id === "people" && activeTab === "members");
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id as NavTab)}
-                className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  isActive
-                    ? "bg-[var(--c-teal)] text-[var(--c-teal-contrast-text)] shadow-sm"
-                    : "text-[var(--c-inkSoft)] hover:text-[var(--c-ink)] hover:bg-[var(--c-paperDark)]"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Desktop Navigation Tabs (only when inside a specific trip) */}
+        {showTripDetail && trip && (
+          <nav className="hidden md:flex items-center gap-1 border-t border-[var(--c-lineSoft)] px-6 py-1.5 text-xs font-semibold max-w-4xl mx-auto overflow-x-auto no-scrollbar">
+            {[
+              { id: "home", label: "Overview" },
+              { id: "expenses", label: `Expenses (${activeExpenses.length})` },
+              { id: "settlement", label: `Balance ${simplifiedDebts.length > 0 ? `(${simplifiedDebts.length})` : ""}` },
+              { id: "people", label: `People (${trip.members.length})` },
+              { id: "activity", label: "Activity" },
+            ].map((tab) => {
+              const isActive =
+                activeTab === tab.id ||
+                (tab.id === "settlement" &&
+                  (activeTab === "balances" || activeTab === "settlements" || activeTab === "analytics")) ||
+                (tab.id === "people" && activeTab === "members");
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id as NavTab)}
+                  className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? "bg-[var(--c-paperDark)] text-[var(--c-ink)] font-bold"
+                      : "text-[var(--c-inkSoft)] hover:text-[var(--c-ink)]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </header>
 
       {/* Main Content Area */}
       <main className="max-w-md md:max-w-3xl lg:max-w-4xl mx-auto px-3.5 sm:px-6 pt-4 flex flex-col gap-4">
-        {activeTab === "home" && (
-          <HomeDashboardView
-            trip={trip}
-            currentUser={currentUser}
-            currentUserId={currentUser.id}
-            totalTripSpent={totalTripSpent}
-            userStats={userStats}
-            simplifiedDebts={simplifiedDebts}
-            onOpenAddExpense={() => {
-              setEditingExpense(null);
-              setIsExpenseModalOpen(true);
+        {!showTripDetail || !trip ? (
+          <TripsHomeView
+            authUser={authUser}
+            trips={userTrips}
+            onEnterTrip={handleEnterTrip}
+            onCreateTrip={handleCreateTrip}
+            onDeleteTrip={async (id) => {
+              await handleDeleteTrip(id);
+              if (activeTripId === id) {
+                setIsInsideTrip(false);
+              }
             }}
-            onOpenSettleModal={() => handleOpenSettleModalWithParams()}
-            onOpenInviteModal={() => setIsInviteModalOpen(true)}
-            onNavigateToExpenses={() => setActiveTab("expenses")}
-            onNavigateToSettlement={() => setActiveTab("settlement")}
-            onNavigateToAnalytics={() => setActiveTab("analytics")}
-            onNavigateToActivity={() => setActiveTab("activity")}
-            onOpenTripsHub={() => setIsTripsHubModalOpen(true)}
+            onOpenJoinModal={() => setIsJoinTripModalOpen(true)}
           />
+        ) : (
+          <>
+            {activeTab === "home" && (
+              <HomeDashboardView
+                trip={trip}
+                currentUser={currentUser}
+                currentUserId={currentUser.id}
+                totalTripSpent={totalTripSpent}
+                userStats={userStats}
+                simplifiedDebts={simplifiedDebts}
+                onOpenAddExpense={() => {
+                  setEditingExpense(null);
+                  setIsExpenseModalOpen(true);
+                }}
+                onOpenSettleModal={() => handleOpenSettleModalWithParams()}
+                onNavigateToExpenses={() => setActiveTab("expenses")}
+                onNavigateToSettlement={() => setActiveTab("settlement")}
+              />
+            )}
+
+            {activeTab === "expenses" && (
+              <ExpensesListView
+                expenses={trip.expenses}
+                members={trip.members}
+                currentUserId={currentUser.id}
+                currency={trip.currency}
+                trip={trip}
+                currentUser={currentUser}
+                onOpenAddExpense={() => {
+                  setEditingExpense(null);
+                  setIsExpenseModalOpen(true);
+                }}
+                onEditExpense={(exp) => {
+                  setEditingExpense(exp);
+                  setIsExpenseModalOpen(true);
+                }}
+                onDeleteExpense={handleDeleteExpense}
+              />
+            )}
+
+            {(activeTab === "settlement" ||
+              activeTab === "balances" ||
+              activeTab === "settlements" ||
+              activeTab === "analytics") && (
+              <BalanceView
+                trip={trip}
+                currentUser={currentUser}
+                currentUserId={currentUser.id}
+                userStats={userStats}
+                netBalances={netBalances}
+                simplifiedDebts={simplifiedDebts}
+                paidShare={paidShare}
+                initialTab={activeTab === "analytics" ? "insights" : "smart"}
+                onOpenSettleModal={handleOpenSettleModalWithParams}
+                onConfirmPayment={handleConfirmPayment}
+                onRejectPayment={handleRejectPayment}
+                onSendWhatsAppReminder={handleSendWhatsAppReminder}
+              />
+            )}
+
+            <React.Suspense
+              fallback={
+                <div className="py-16 flex flex-col items-center justify-center text-[var(--c-inkSoft,#94A3B8)]">
+                  <div className="w-8 h-8 rounded-full border-2 border-teal-500 border-t-transparent animate-spin mb-3" />
+                  <span className="text-xs font-semibold">Loading section...</span>
+                </div>
+              }
+            >
+              {(activeTab === "people" || activeTab === "members") && (
+                <PeopleView
+                  trip={trip}
+                  currentUser={currentUser}
+                  currentUserId={currentUser.id}
+                  memberStats={memberStatsObj}
+                  onOpenInviteModal={() => setIsInviteModalOpen(true)}
+                  onOpenEditMember={(m) => {
+                    setEditingMember(m);
+                    setIsMembersModalOpen(true);
+                  }}
+                  onSendWhatsAppStatement={handleSendWhatsAppStatement}
+                />
+              )}
+
+              {activeTab === "activity" && (
+                <ActivityLogView
+                  activities={trip.activities || []}
+                  members={trip.members || []}
+                />
+              )}
+            </React.Suspense>
+          </>
         )}
-
-        {activeTab === "expenses" && (
-          <ExpensesListView
-            expenses={trip.expenses}
-            members={trip.members}
-            currentUserId={currentUser.id}
-            currency={trip.currency}
-            trip={trip}
-            currentUser={currentUser}
-            onOpenAddExpense={() => {
-              setEditingExpense(null);
-              setIsExpenseModalOpen(true);
-            }}
-            onEditExpense={(exp) => {
-              setEditingExpense(exp);
-              setIsExpenseModalOpen(true);
-            }}
-            onDeleteExpense={handleDeleteExpense}
-          />
-        )}
-
-        {(activeTab === "settlement" || activeTab === "balances" || activeTab === "settlements") && (
-          <BalanceView
-            trip={trip}
-            currentUser={currentUser}
-            currentUserId={currentUser.id}
-            userStats={userStats}
-            simplifiedDebts={simplifiedDebts}
-            onOpenSettleModal={handleOpenSettleModalWithParams}
-            onConfirmPayment={handleConfirmPayment}
-            onRejectPayment={handleRejectPayment}
-            onSendWhatsAppReminder={handleSendWhatsAppReminder}
-          />
-        )}
-
-        <React.Suspense
-          fallback={
-            <div className="py-16 flex flex-col items-center justify-center text-[var(--c-inkSoft,#94A3B8)]">
-              <div className="w-8 h-8 rounded-full border-2 border-teal-500 border-t-transparent animate-spin mb-3" />
-              <span className="text-xs font-semibold">Loading section...</span>
-            </div>
-          }
-        >
-          {activeTab === "analytics" && (
-            <AnalyticsView
-              expenses={trip.expenses}
-              members={trip.members}
-              payments={trip.payments || []}
-              paidShare={paidShare}
-            />
-          )}
-
-          {(activeTab === "people" || activeTab === "members") && (
-            <PeopleView
-              trip={trip}
-              currentUser={currentUser}
-              currentUserId={currentUser.id}
-              memberStats={memberStatsObj}
-              onOpenInviteModal={() => setIsInviteModalOpen(true)}
-              onOpenEditMember={(m) => {
-                setEditingMember(m);
-                setIsMembersModalOpen(true);
-              }}
-              onSendWhatsAppStatement={handleSendWhatsAppStatement}
-            />
-          )}
-
-          {activeTab === "activity" && (
-            <ActivityLogView
-              activities={trip.activities || []}
-              members={trip.members || []}
-            />
-          )}
-        </React.Suspense>
       </main>
 
-      {/* Bottom Navigation Bar */}
-      <BottomNavigation
-        activeTab={activeTab}
-        onTabChange={(t) => setActiveTab(t)}
-        onOpenAddExpense={() => {
-          setEditingExpense(null);
-          setIsExpenseModalOpen(true);
-        }}
-        pendingSettlementsCount={simplifiedDebts.length}
-        expensesCount={activeExpenses.length}
-        canAddExpense={permissions.canAddExpense}
-      />
+      {/* Bottom Navigation Bar (only visible inside a trip) */}
+      {showTripDetail && trip && (
+        <BottomNavigation
+          activeTab={activeTab}
+          onTabChange={(t) => setActiveTab(t)}
+          onOpenAddExpense={() => {
+            setEditingExpense(null);
+            setIsExpenseModalOpen(true);
+          }}
+          pendingSettlementsCount={simplifiedDebts.length}
+          expensesCount={activeExpenses.length}
+          canAddExpense={permissions.canAddExpense}
+        />
+      )}
 
-      {/* Floating Action Button for Desktop/Tablet */}
-      {permissions.canAddExpense && (
+      {/* Floating Action Button for Desktop/Tablet (only visible inside a trip) */}
+      {showTripDetail && trip && permissions.canAddExpense && (
         <button
           id="btn-desktop-floating-add-expense"
           type="button"
@@ -618,14 +554,14 @@ export default function App() {
           }}
           title="Add new expense"
         >
-          <Plus size={20} strokeWidth={3} />
+          <Plus size={24} strokeWidth={3} />
           <span>Add Expense</span>
         </button>
       )}
 
       {/* Modal Dialogs (Dynamically loaded on demand) */}
       <React.Suspense fallback={null}>
-        {isExpenseModalOpen && (
+        {isExpenseModalOpen && trip && (
           <ExpenseFormModal
             members={trip.members}
             initialExpense={editingExpense}
@@ -644,7 +580,7 @@ export default function App() {
           />
         )}
 
-        {isSettleModalOpen && (
+        {isSettleModalOpen && trip && (
           <SettleUpModal
             tripId={trip.id}
             members={trip.members}
@@ -671,7 +607,7 @@ export default function App() {
           />
         )}
 
-        {isInviteModalOpen && (
+        {isInviteModalOpen && trip && (
           <InviteMembersModal
             trip={trip}
             currentUserName={currentUser.name}
@@ -682,7 +618,7 @@ export default function App() {
           />
         )}
 
-        {isMembersModalOpen && (
+        {isMembersModalOpen && trip && (
           <MemberManagementModal
             members={trip.members}
             currentUserId={currentUser.id}
@@ -736,11 +672,13 @@ export default function App() {
             trips={userTrips}
             activeTripId={activeTripId}
             onSelectTrip={(id) => {
-              setActiveTripId(id);
+              handleEnterTrip(id);
               setIsTripsHubModalOpen(false);
             }}
             onCreateTrip={async (newTrip) => {
               await handleCreateTrip(newTrip);
+              setIsInsideTrip(true);
+              setActiveTab("home");
               setIsTripsHubModalOpen(false);
             }}
             onDeleteTrip={handleDeleteTrip}
@@ -752,7 +690,7 @@ export default function App() {
           />
         )}
 
-        {isShareModalOpen && (
+        {isShareModalOpen && trip && (
           <ShareExportModal
             trip={trip}
             simplifiedDebts={simplifiedDebts}
@@ -775,8 +713,10 @@ export default function App() {
             authUser={authUser}
             onOpenAddExpense={() => {
               setIsMoreMenuOpen(false);
-              setEditingExpense(null);
-              setIsExpenseModalOpen(true);
+              if (trip) {
+                setEditingExpense(null);
+                setIsExpenseModalOpen(true);
+              }
             }}
             onOpenProfile={() => {
               setIsMoreMenuOpen(false);
@@ -784,27 +724,27 @@ export default function App() {
             }}
             onOpenWhatsAppAlerts={() => {
               setIsMoreMenuOpen(false);
-              handleSendWhatsAppStatement(currentUser);
+              if (trip) handleSendWhatsAppStatement(currentUser);
             }}
             onOpenInviteModal={() => {
               setIsMoreMenuOpen(false);
-              setIsInviteModalOpen(true);
+              if (trip) setIsInviteModalOpen(true);
             }}
             onOpenMembersModal={() => {
               setIsMoreMenuOpen(false);
-              setIsMembersModalOpen(true);
+              if (trip) setIsMembersModalOpen(true);
             }}
             onOpenShareModal={() => {
               setIsMoreMenuOpen(false);
-              setIsShareModalOpen(true);
+              if (trip) setIsShareModalOpen(true);
             }}
             onOpenNotificationsModal={() => {
               setIsMoreMenuOpen(false);
-              setIsNotificationsOpen(true);
+              if (trip) setIsNotificationsOpen(true);
             }}
             onOpenTripsHub={() => {
               setIsMoreMenuOpen(false);
-              setIsTripsHubModalOpen(true);
+              setIsInsideTrip(false);
             }}
             onOpenHealthModal={
               isAdmin
@@ -814,14 +754,24 @@ export default function App() {
                   }
                 : undefined
             }
-            onNavigateToAnalytics={() => {
-              setIsMoreMenuOpen(false);
-              setActiveTab("analytics");
-            }}
-            onNavigateToActivity={() => {
-              setIsMoreMenuOpen(false);
-              setActiveTab("activity");
-            }}
+            onNavigateToAnalytics={
+              trip
+                ? () => {
+                    setIsMoreMenuOpen(false);
+                    setIsInsideTrip(true);
+                    setActiveTab("analytics");
+                  }
+                : undefined
+            }
+            onNavigateToActivity={
+              trip
+                ? () => {
+                    setIsMoreMenuOpen(false);
+                    setIsInsideTrip(true);
+                    setActiveTab("activity");
+                  }
+                : undefined
+            }
           />
         )}
 
@@ -833,7 +783,7 @@ export default function App() {
           />
         )}
 
-        {isNotificationsOpen && (
+        {isNotificationsOpen && trip && (
           <NotificationCenterModal
             isOpen={isNotificationsOpen}
             onClose={() => setIsNotificationsOpen(false)}
@@ -847,13 +797,14 @@ export default function App() {
                 t === "people" ||
                 t === "home"
               ) {
+                setIsInsideTrip(true);
                 setActiveTab(t);
               }
             }}
           />
         )}
 
-        {isWhatsAppModalOpen && whatsAppPayload && (
+        {isWhatsAppModalOpen && whatsAppPayload && trip && (
           <WhatsAppNotificationModal
             payload={whatsAppPayload}
             members={trip.members}
@@ -875,7 +826,7 @@ export default function App() {
               } else {
                 setTrips((prev) => prev.map((t) => (t.id === joinedTrip.id ? joinedTrip : t)));
               }
-              setActiveTripId(joinedTrip.id);
+              handleEnterTrip(joinedTrip.id);
               setIsJoinTripModalOpen(false);
             }}
           />

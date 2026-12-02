@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { setCorsHeaders, sendJson, verifyAdminRequest, parseBody, validateWithSchema } from "../_shared.js";
 import type { ApiRequest, ApiResponse } from "../_types.js";
-import { sendTelegramMessage, getTelegramConfig, registerTelegramWebhook } from "./_client.js";
+import {
+  sendTelegramMessage,
+  getTelegramConfig,
+  registerTelegramWebhook,
+  resolveTrustedWebhookUrl,
+} from "./_client.js";
 
 const testPostSchema = z.object({
   chatId: z.string().trim().regex(/^-?[A-Za-z0-9_@]{1,64}$/, "Invalid chat ID").optional().or(z.literal("")),
@@ -78,10 +83,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
 
     if (process.env.VERCEL) {
-      const host = req.headers?.["x-forwarded-host"] || req.headers?.host;
-      const proto = req.headers?.["x-forwarded-proto"] || "https";
-      const targetWebhook = host ? `${proto}://${host}/api/telegram/webhook` : config.webhookUrl;
-      if (targetWebhook && targetWebhook.startsWith("https://")) {
+      const targetWebhook = resolveTrustedWebhookUrl(config.webhookUrl);
+      if (targetWebhook) {
         await registerTelegramWebhook(targetWebhook, targetToken).catch(() => {});
       }
     }

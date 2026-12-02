@@ -32,13 +32,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       ORDER BY table_name;
     `);
 
+    const safeTableNamePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
     const tableCounts: Record<string, number> = {};
     for (const row of tablesRes.rows) {
+      const tableName = String(row.table_name || "");
+      if (!safeTableNamePattern.test(tableName)) {
+        continue;
+      }
       try {
-        const countRes = await pool.query(`SELECT COUNT(*) FROM "${row.table_name}";`);
-        tableCounts[row.table_name] = parseInt(countRes.rows[0].count, 10);
+        const countRes = await pool.query(`SELECT COUNT(*) FROM public."${tableName}";`);
+        tableCounts[tableName] = parseInt(countRes.rows[0].count, 10);
       } catch {
-        tableCounts[row.table_name] = -1;
+        tableCounts[tableName] = -1;
       }
     }
 

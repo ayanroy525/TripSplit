@@ -69,23 +69,12 @@ export function AccountSection({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: "50%",
-                background: authUser?.avatarColor || "var(--c-teal, #0F9F86)",
-                color: "#ffffff",
-                fontSize: 16,
-                fontWeight: 800,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-              }}
-            >
-              {authUser?.name ? authUser.name.charAt(0).toUpperCase() : "U"}
-            </div>
+            <Avatar
+              name={authUser?.name || "User"}
+              avatarColor={authUser?.avatarColor || "var(--c-teal, #0F766E)"}
+              avatarUrl={authUser?.avatarUrl}
+              size={40}
+            />
             <div>
               <div style={{ fontSize: 14.5, fontWeight: 700, color: "var(--c-ink, #17202A)" }}>
                 {authUser?.name || "Logged In User"}

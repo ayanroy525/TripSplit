@@ -21,7 +21,12 @@ import {
   generateTripInviteWhatsAppMsg,
   getWhatsAppShareLink,
 } from "../utils/whatsappNotifications";
-import { supabase } from "../utils/supabaseClient";
+import {
+  getApiUrl,
+  getAuthHeaders,
+  handleApiUnauthorized,
+  notifyTripMutated,
+} from "../utils/offlineSync";
 
 interface InviteMembersModalProps {
   trip: Trip;
@@ -90,21 +95,31 @@ export function InviteMembersModal({
     setActionError(null);
     setActionSuccess(null);
     try {
-      const newCode = `TRIP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
-      const { error } = await supabase
-        .from("trips")
-        .update({ invite_code: newCode })
-        .eq("id", trip.id);
-
-      if (error) {
-        throw new Error(error.message);
+      const res = await fetch(getApiUrl(`/api/trips/${encodeURIComponent(trip.id)}/invite`), {
+        method: "POST",
+        credentials: "include",
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({}),
+      });
+      if (handleApiUnauthorized(res)) {
+        throw new Error("Your session has expired. Please log in again.");
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success || !data?.inviteCode) {
+        throw new Error(data?.error || "Failed to regenerate invite code.");
       }
 
-      const updatedTrip: Trip = { ...trip, inviteCode: newCode };
+      const newCode = String(data.inviteCode);
+      const updatedTrip: Trip = {
+        ...trip,
+        inviteCode: newCode,
+        inviteExpiresAt: data.inviteExpiresAt || trip.inviteExpiresAt,
+      };
       if (onUpdateTrip) onUpdateTrip(updatedTrip);
+      notifyTripMutated(trip.id);
       setActionSuccess(`New invite code generated: ${newCode}`);
-    } catch (err: any) {
-      setActionError(err.message || "Failed to regenerate invite code.");
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : "Failed to regenerate invite code.");
     } finally {
       setIsLoading(false);
     }
@@ -115,21 +130,30 @@ export function InviteMembersModal({
     setActionError(null);
     setActionSuccess(null);
     try {
-      const { error } = await supabase
-        .from("trips")
-        .update({ invite_code: null })
-        .eq("id", trip.id);
-
-      if (error) {
-        throw new Error(error.message);
+      const res = await fetch(getApiUrl(`/api/trips/${encodeURIComponent(trip.id)}/invite`), {
+        method: "DELETE",
+        credentials: "include",
+        headers: getAuthHeaders(false),
+      });
+      if (handleApiUnauthorized(res)) {
+        throw new Error("Your session has expired. Please log in again.");
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Failed to revoke invite code.");
       }
 
-      const updatedTrip: Trip = { ...trip, inviteCode: undefined };
+      const updatedTrip: Trip = {
+        ...trip,
+        inviteCode: undefined,
+        inviteExpiresAt: undefined,
+      };
       if (onUpdateTrip) onUpdateTrip(updatedTrip);
+      notifyTripMutated(trip.id);
       setActionSuccess("Invite code revoked. New members cannot join using the previous link.");
       setConfirmRevoke(false);
-    } catch (err: any) {
-      setActionError(err.message || "Failed to revoke invite code.");
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : "Failed to revoke invite code.");
     } finally {
       setIsLoading(false);
     }
