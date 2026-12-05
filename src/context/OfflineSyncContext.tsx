@@ -32,27 +32,69 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
   const [pendingCount, setPendingCount] = useState<number>(() => getOfflineQueue().length);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(getLastSyncTime());
   const [needRefresh, setNeedRefresh] = useState(false);
-  const [updateSWFn, setUpdateSWFn] = useState<(() => Promise<void>) | null>(null);
+  const [updateSWFn, setUpdateSWFn] = useState<((reloadPage?: boolean) => Promise<void>) | null>(null);
 
   useEffect(() => {
     setSentryNetworkTag(isOnline);
   }, [isOnline]);
 
-  // Register PWA Service Worker with auto update check
+  // Register PWA Service Worker with proactive update checks & automatic refresh on new deploy
   useEffect(() => {
+    let registrationRef: ServiceWorkerRegistration | undefined;
+    let refreshing = false;
+    const hadController =
+      typeof navigator !== "undefined" &&
+      "serviceWorker" in navigator &&
+      Boolean(navigator.serviceWorker.controller);
+
+    const handleControllerChange = () => {
+      if (!hadController || refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && registrationRef) {
+        registrationRef.update().catch(() => {});
+      }
+    };
+
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange);
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
+
     try {
       const updateSW = registerSW({
+        immediate: true,
         onNeedRefresh() {
           setNeedRefresh(true);
         },
         onOfflineReady() {
           // PWA assets cached for offline use
         },
+        onRegistered(registration) {
+          registrationRef = registration;
+          if (registration) {
+            registration.update().catch(() => {});
+          }
+        },
       });
       setUpdateSWFn(() => updateSW);
     } catch (err) {
       console.warn("PWA Service Worker registration notice:", err);
     }
+
+    return () => {
+      if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
+      }
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
+    };
   }, []);
 
   const refreshPendingCount = useCallback(() => {
@@ -126,7 +168,7 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
 
   const updateServiceWorker = useCallback(() => {
     if (updateSWFn) {
-      updateSWFn().catch((err) => console.warn("SW update error:", err));
+      updateSWFn(true).catch((err) => console.warn("SW update error:", err));
       setNeedRefresh(false);
     }
   }, [updateSWFn]);

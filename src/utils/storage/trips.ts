@@ -280,13 +280,6 @@ export async function joinTripByInviteCode(
       headers: getAuthHeaders(true),
       body: JSON.stringify({
         inviteCode: clean,
-        user: {
-          id: currentUser.id,
-          name: currentUser.name || "Traveler",
-          email: currentUser.email || "",
-          phone: currentUser.phone || "",
-          avatarColor: currentUser.avatarColor || "#0F6B65",
-        },
       }),
     });
 

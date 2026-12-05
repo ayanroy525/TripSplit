@@ -58,7 +58,8 @@ export function getDatabaseSslConfig(): boolean | { rejectUnauthorized: boolean;
   return { rejectUnauthorized: true };
 }
 
-export const pool = rawConn
+// Fix 3 & testing isolation: allow swapping the active Postgres pool in unit/acceptance tests without touching live DBs
+export let pool: Pool | null = rawConn
   ? new Pool({
       connectionString: rawConn,
       ssl: getDatabaseSslConfig(),
@@ -71,10 +72,24 @@ export const pool = rawConn
     })
   : null;
 
+const defaultPool = pool;
+
+export function getDbPool(): Pool | null {
+  return pool;
+}
+
+export function setPoolForTesting(customPool: Pool | null): void {
+  pool = customPool;
+}
+
+export function resetPoolForTesting(): void {
+  pool = defaultPool;
+}
+
 if (pool) {
   setInterval(async () => {
     try {
-      await pool.query("SELECT 1;");
+      await pool?.query("SELECT 1;");
     } catch {}
   }, 25000);
 }
@@ -87,18 +102,54 @@ export function timingSafeCompare(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-export function getValidatedSessionSecret(): string {
-  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim() !== "") {
-    return process.env.SESSION_SECRET.trim();
-  }
+export const MIN_SECRET_LENGTH = 32;
 
-  if (process.env.NODE_ENV === "production") {
-    console.error("CRITICAL SECURITY ERROR: SESSION_SECRET environment variable is required in production.");
-    throw new Error("CRITICAL SECURITY ERROR: SESSION_SECRET environment variable is required in production.");
+// Fix 8: Fail fast on startup in production when SESSION_SECRET or PASSWORD_SALT is missing or < 32 chars
+export function validateProductionSecrets(): void {
+  if (process.env.NODE_ENV !== "production") {
+    return;
   }
-
-  return "tripsplit_session_secret_dev";
+  const sessionSecret = (process.env.SESSION_SECRET || "").trim();
+  if (!sessionSecret || sessionSecret.length < MIN_SECRET_LENGTH) {
+    console.error("CRITICAL SECURITY ERROR: SESSION_SECRET environment variable is required in production (min 32 chars).");
+    throw new Error("CRITICAL SECURITY ERROR: SESSION_SECRET environment variable is required in production and must be at least 32 characters.");
+  }
+  const passwordSalt = (process.env.PASSWORD_SALT || "").trim();
+  if (!passwordSalt || passwordSalt.length < MIN_SECRET_LENGTH) {
+    console.error("CRITICAL SECURITY ERROR: PASSWORD_SALT environment variable is required in production (min 32 chars).");
+    throw new Error("CRITICAL SECURITY ERROR: PASSWORD_SALT environment variable is required in production and must be at least 32 characters.");
+  }
 }
+
+export function getValidatedSessionSecret(): string {
+  const configured = (process.env.SESSION_SECRET || "").trim();
+  if (process.env.NODE_ENV === "production") {
+    if (!configured || configured.length < MIN_SECRET_LENGTH) {
+      console.error("CRITICAL SECURITY ERROR: SESSION_SECRET environment variable is required in production (min 32 chars).");
+      throw new Error("CRITICAL SECURITY ERROR: SESSION_SECRET environment variable is required in production and must be at least 32 characters.");
+    }
+    return configured;
+  }
+  if (configured) {
+    return configured;
+  }
+  return "tripsplit_dev_only_session_secret_32_bytes_min";
+}
+
+export function getValidatedPasswordSalt(): string {
+  const configured = (process.env.PASSWORD_SALT || "").trim();
+  if (process.env.NODE_ENV === "production") {
+    if (!configured || configured.length < MIN_SECRET_LENGTH) {
+      console.error("CRITICAL SECURITY ERROR: PASSWORD_SALT environment variable is required in production (min 32 chars).");
+      throw new Error("CRITICAL SECURITY ERROR: PASSWORD_SALT environment variable is required in production and must be at least 32 characters.");
+    }
+    return configured;
+  }
+  return configured;
+}
+
+// Validate immediately on module import in production so startup fails closed without secrets
+validateProductionSecrets();
 
 export const getSessionSecret = getValidatedSessionSecret;
 export const SESSION_SECRET =
@@ -106,22 +157,67 @@ export const SESSION_SECRET =
     ? process.env.SESSION_SECRET.trim()
     : process.env.NODE_ENV === "production"
     ? ""
-    : "tripsplit_session_secret_dev";
+    : "tripsplit_dev_only_session_secret_32_bytes_min";
 
-export function generateSecureInviteCode(): string {
-  return `TRIP-${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
+// Fix 5: 32-character unambiguous alphabet (omits 0, O, 1, I) using crypto.randomInt
+export const INVITE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function generateSecureInviteCode(randomLength = 8): string {
+  const len = Math.max(8, randomLength);
+  let out = "";
+  for (let i = 0; i < len; i++) {
+    out += INVITE_CODE_ALPHABET[crypto.randomInt(0, INVITE_CODE_ALPHABET.length)];
+  }
+  return `TRIP-${out}`;
 }
 
 export function getDefaultInviteExpiryIso(days = 7): string {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 }
 
-export const PASSWORD_SALT =
-  process.env.PASSWORD_SALT ||
-  process.env.AUTH_SECRET ||
-  (process.env.SUPABASE_SERVICE_ROLE_KEY
-    ? crypto.createHash("sha256").update(process.env.SUPABASE_SERVICE_ROLE_KEY).digest("hex").slice(0, 32)
-    : "");
+// Fix 5: Normalize invite code once with safe decodeURIComponent handling (returns error on malformed URI sequences)
+export function normalizeInviteCode(
+  rawInput: unknown
+): { ok: true; code: string } | { ok: false; error: string } {
+  if (rawInput === undefined || rawInput === null) {
+    return { ok: true, code: "" };
+  }
+  let raw = String(rawInput).trim();
+  if (!raw) {
+    return { ok: true, code: "" };
+  }
+
+  if (raw.includes("code=")) {
+    const match = raw.match(/code=([^&?#]+)/i);
+    if (match && match[1]) {
+      try {
+        raw = decodeURIComponent(match[1]);
+      } catch {
+        return { ok: false, error: "Malformed invite code encoding" };
+      }
+    }
+  } else if (raw.startsWith("#join?")) {
+    raw = raw.replace("#join?", "");
+  } else if (raw.includes("%")) {
+    try {
+      raw = decodeURIComponent(raw);
+    } catch {
+      return { ok: false, error: "Malformed invite code encoding" };
+    }
+  }
+
+  return { ok: true, code: raw.trim().toUpperCase() };
+}
+
+// Fix 6: Exact 10-digit phone normalization (no substring LIKE matching)
+export function normalizePhoneLast10(phone?: string | null): string {
+  if (!phone) return "";
+  const digits = String(phone).replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : "";
+}
+
+// Fix 8: Remove SUPABASE_SERVICE_ROLE_KEY fallback for PASSWORD_SALT
+export const PASSWORD_SALT = (process.env.PASSWORD_SALT || "").trim();
 
 export const ADMIN_EMAILS = [
   "ayanroy525@gmail.com",
@@ -198,13 +294,14 @@ export interface SessionPayload {
 
 export function generateSessionToken(userId: string, email?: string, name?: string, tokenVersion: number = 1): string {
   const secret = getValidatedSessionSecret();
+  const nowSec = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
     userId,
     email,
     name,
     tokenVersion,
-    iat: Math.floor(Date.now() / 1000),
-    exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+    iat: nowSec,
+    exp: nowSec + SESSION_MAX_AGE_SECONDS,
   };
   const headerBase64 = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
   const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString("base64url");
@@ -212,65 +309,58 @@ export function generateSessionToken(userId: string, email?: string, name?: stri
   return `${headerBase64}.${payloadBase64}.${sig}`;
 }
 
+// Fix 8: Enforce strict HS256-only JWT verification with timingSafeEqual signature check and mandatory exp validation
 export function verifySessionToken(token: string): SessionPayload | null {
   if (!token || typeof token !== "string") return null;
   const parts = token.split(".");
+  if (parts.length !== 3) return null;
+
+  const [headerBase64, payloadBase64, signatureBase64] = parts;
+  if (!headerBase64 || !payloadBase64 || !signatureBase64) return null;
+
+  // Verify fixed algorithm (HS256 only) before checking signature
+  try {
+    const header = JSON.parse(Buffer.from(headerBase64, "base64url").toString("utf8"));
+    if (!header || typeof header !== "object" || header.alg !== "HS256") {
+      return null;
+    }
+  } catch {
+    return null;
+  }
 
   const activeSecret = getValidatedSessionSecret();
-  const candidateSecrets = [activeSecret];
-  if (process.env.NODE_ENV !== "production") {
-    candidateSecrets.push("tripsplit_session_secret_dev", "tripsplit_auth_token_secret_seed");
+  const expected = crypto
+    .createHmac("sha256", activeSecret)
+    .update(`${headerBase64}.${payloadBase64}`)
+    .digest("base64url");
+
+  if (!timingSafeCompare(expected, signatureBase64)) {
+    return null;
   }
 
-  // 1. Standard 3-part JWT: header.payload.signature
-  if (parts.length === 3) {
-    const [headerBase64, payloadBase64, signatureBase64] = parts;
-    const isValidSig = candidateSecrets.some((sec) => {
-      if (!sec) return false;
-      const expected = crypto
-        .createHmac("sha256", sec)
-        .update(`${headerBase64}.${payloadBase64}`)
-        .digest("base64url");
-      return timingSafeCompare(expected, signatureBase64);
-    });
-    if (!isValidSig) return null;
-    try {
-      const payload: SessionPayload = JSON.parse(Buffer.from(payloadBase64, "base64url").toString("utf8"));
-      if (!payload || typeof payload !== "object" || !payload.userId) return null;
-      const nowSec = Math.floor(Date.now() / 1000);
-      const expVal = payload.exp > 1e11 ? payload.exp / 1000 : payload.exp;
-      if (expVal && expVal < nowSec) return null;
-      return payload;
-    } catch {
+  try {
+    const payload: SessionPayload = JSON.parse(Buffer.from(payloadBase64, "base64url").toString("utf8"));
+    if (!payload || typeof payload !== "object" || typeof payload.userId !== "string" || !payload.userId.trim()) {
       return null;
     }
-  }
-
-  // 2. Legacy 2-part token: data.signature
-  if (parts.length === 2) {
-    const [data, sig] = parts;
-    const isValidSig = candidateSecrets.some((sec) => {
-      if (!sec) return false;
-      const expected = crypto.createHmac("sha256", sec).update(data).digest("base64url");
-      return timingSafeCompare(expected, sig);
-    });
-    if (!isValidSig) return null;
-    try {
-      const payload = JSON.parse(Buffer.from(data, "base64url").toString("utf8")) as SessionPayload;
-      if (!payload || typeof payload !== "object" || !payload.userId) return null;
-      if (payload.exp && Date.now() > payload.exp) return null;
-      return payload;
-    } catch {
+    if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) {
       return null;
     }
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expSec = payload.exp > 1e11 ? Math.floor(payload.exp / 1000) : payload.exp;
+    if (expSec <= nowSec) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
   }
-
-  return null;
 }
 
 export async function verifyBearerTokenAsync(token: string): Promise<{
   session: SessionPayload | null;
   revoked?: boolean;
+  dbError?: boolean;
 }> {
   if (!token || typeof token !== "string") {
     return { session: null };
@@ -338,24 +428,34 @@ export async function verifyBearerTokenAsync(token: string): Promise<{
     return { session: null };
   }
 
-  // 3. Check token_version revocation
-  if (session.tokenVersion !== undefined) {
-    if (pool) {
-      try {
-        const uRes = await pool.query("SELECT token_version FROM public.users WHERE id = $1 LIMIT 1;", [session.userId]);
-        const currentVersion = uRes.rows[0]?.token_version ?? 1;
-        if (session.tokenVersion < currentVersion) {
-          return { session: null, revoked: true };
-        }
-      } catch {}
-    } else if (process.env.NODE_ENV !== "production") {
-      const localStore = getLocalStore();
-      const localUser = localStore.users.find((u) => u.id === session!.userId);
-      const currentVersion = (localUser as any)?.token_version ?? 1;
-      if (session.tokenVersion < currentVersion) {
+  // Fix 7: Always verify token_version against Postgres (or local store when explicitly enabled) and fail closed on DB errors
+  const tokenVersion = Number(session.tokenVersion ?? 1);
+  if (pool) {
+    try {
+      const uRes = await pool.query("SELECT COALESCE(token_version, 1) AS token_version FROM public.users WHERE id = $1 LIMIT 1;", [session.userId]);
+      const currentVersion = Number(uRes.rows[0]?.token_version ?? 1);
+      if (tokenVersion < currentVersion) {
         return { session: null, revoked: true };
       }
+    } catch (err: any) {
+      if (err?.code === "42703") {
+        // token_version column missing in unmigrated DB — fail closed if revocation cannot be verified in production
+        if (process.env.NODE_ENV === "production") {
+          return { session: null, dbError: true };
+        }
+      } else {
+        return { session: null, dbError: true };
+      }
     }
+  } else if (isLocalStoreAllowed()) {
+    const localStore = getLocalStore();
+    const localUser = localStore.users.find((u) => u.id === session!.userId);
+    const currentVersion = Number(localUser?.token_version ?? 1);
+    if (tokenVersion < currentVersion) {
+      return { session: null, revoked: true };
+    }
+  } else if (process.env.NODE_ENV === "production") {
+    return { session: null, dbError: true };
   }
 
   return { session };
@@ -427,13 +527,16 @@ export interface AuthVerificationResult {
 }
 
 export async function verifyAuthRequest(req: any): Promise<AuthVerificationResult> {
-  if (process.env.NODE_ENV === "production" && (!process.env.SESSION_SECRET || !process.env.SESSION_SECRET.trim())) {
-    console.error("CRITICAL SECURITY ERROR: SESSION_SECRET environment variable is required in production.");
-    return {
-      authorized: false,
-      statusCode: 500,
-      error: "Server configuration error: SESSION_SECRET is missing.",
-    };
+  if (process.env.NODE_ENV === "production") {
+    try {
+      validateProductionSecrets();
+    } catch {
+      return {
+        authorized: false,
+        statusCode: 500,
+        error: "Server configuration error: required production secrets are missing or too short.",
+      };
+    }
   }
 
   // 1. Read HttpOnly cookie first
@@ -477,19 +580,29 @@ export async function verifyAuthRequest(req: any): Promise<AuthVerificationResul
 
   let session: SessionPayload | null = null;
   let revoked: boolean | undefined;
+  let dbError: boolean | undefined;
   try {
     const verified = await verifyBearerTokenAsync(token);
     session = verified.session;
     revoked = verified.revoked;
+    dbError = verified.dbError;
   } catch (err: any) {
     if (process.env.NODE_ENV === "production") {
       console.error("CRITICAL SECURITY ERROR during token verification:", err?.message || err);
       return {
         authorized: false,
         statusCode: 500,
-        error: "Server configuration error: SESSION_SECRET is missing.",
+        error: "Server configuration error: SESSION_SECRET is missing or invalid.",
       };
     }
+  }
+
+  if (dbError) {
+    return {
+      authorized: false,
+      statusCode: 503,
+      error: "Database unavailable while verifying session",
+    };
   }
 
   if (revoked) {
@@ -520,28 +633,54 @@ export async function verifyAuthRequest(req: any): Promise<AuthVerificationResul
   };
 }
 
+// Fix 8: ADMIN_EMAILS applies strictly to accounts with a verified email in the database/store
 export async function verifyAdminRequest(req: any): Promise<AuthVerificationResult> {
   const authResult = await verifyAuthRequest(req);
   if (!authResult.authorized || !authResult.userId) {
     return authResult;
   }
 
-  let userEmail = (authResult.email || req?.session?.email || "").trim().toLowerCase();
-  if (!userEmail && authResult.userId) {
-    if (pool) {
-      try {
-        const uRes = await pool.query("SELECT email FROM public.users WHERE id = $1 LIMIT 1;", [authResult.userId]);
-        userEmail = (uRes.rows[0]?.email || "").trim().toLowerCase();
-      } catch {}
+  let userEmail = "";
+  let emailVerified = false;
+
+  if (pool) {
+    try {
+      const uRes = await pool.query(
+        "SELECT email, COALESCE(email_verified, false) AS email_verified FROM public.users WHERE id = $1 LIMIT 1;",
+        [authResult.userId]
+      );
+      if (uRes.rows[0]) {
+        userEmail = String(uRes.rows[0].email || "").trim().toLowerCase();
+        emailVerified = Boolean(uRes.rows[0].email_verified);
+      }
+    } catch (err: any) {
+      if (err?.code === "42703") {
+        // Missing email_verified column -> treat as unverified (fail closed)
+        emailVerified = false;
+      } else {
+        return {
+          authorized: false,
+          statusCode: 503,
+          error: "Database unavailable while verifying admin privileges.",
+        };
+      }
     }
-    if (!userEmail && process.env.NODE_ENV !== "production") {
-      const store = getLocalStore();
-      const u = store.users.find((user) => user.id === authResult.userId);
-      userEmail = (u?.email || "").trim().toLowerCase();
+  } else if (isLocalStoreAllowed()) {
+    const store = getLocalStore();
+    const u = store.users.find((user) => user.id === authResult.userId);
+    if (u) {
+      userEmail = String(u.email || "").trim().toLowerCase();
+      emailVerified = Boolean(u.email_verified);
     }
+  } else {
+    return {
+      authorized: false,
+      statusCode: 503,
+      error: "Database unavailable while verifying admin privileges.",
+    };
   }
 
-  const isOwner = ADMIN_EMAILS.some((adm) => adm && userEmail === adm);
+  const isOwner = emailVerified && ADMIN_EMAILS.some((adm) => adm && userEmail === adm);
   if (!isOwner) {
     logSecurityEvent("PERMISSION_DENIED", {
       scope: "ADMIN_ROUTE",
@@ -619,8 +758,10 @@ export interface TripAuthCheck {
   isMember: boolean;
   canAccess: boolean;
   role?: string;
+  dbError?: boolean;
 }
 
+// Fix 3 & Fix 6: Fail closed on DB errors, require verified email/phone and exact last-10-digit phone equality
 export async function checkTripAuthorization(
   tripId: string,
   userId: string | undefined,
@@ -637,47 +778,71 @@ export async function checkTripAuthorization(
         [tripId]
       );
       const trip = tripRes.rows[0];
-      if (trip) {
-        const isOwner = trip.owner_id === userId;
-        if (isOwner) {
-          return { isOwner: true, isMember: true, canAccess: true, role: "owner" };
-        }
+      if (!trip) {
+        return { isOwner: false, isMember: false, canAccess: false };
+      }
 
+      const isOwner = trip.owner_id === userId;
+      if (isOwner) {
+        return { isOwner: true, isMember: true, canAccess: true, role: "owner" };
+      }
+
+      let memberRow: any = null;
+      try {
         const memberRes = await poolInstance.query(
           `SELECT tm.role FROM public.trip_members tm
            LEFT JOIN public.users u ON u.id = $2
            WHERE tm.trip_id = $1 AND (
              tm.user_id = $2
              OR tm.id = $2
-             OR (u.email IS NOT NULL AND u.email <> '' AND LOWER(TRIM(tm.email)) = LOWER(TRIM(u.email)))
-             OR (u.phone IS NOT NULL AND LENGTH(regexp_replace(u.phone, '\\D', '', 'g')) >= 7
-                 AND regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g') LIKE '%' || regexp_replace(u.phone, '\\D', '', 'g') || '%')
+             OR (COALESCE(u.email_verified, false) = true
+                 AND u.email IS NOT NULL AND u.email <> ''
+                 AND LOWER(TRIM(COALESCE(tm.email, ''))) = LOWER(TRIM(u.email)))
+             OR (COALESCE(u.phone_verified, false) = true
+                 AND u.phone IS NOT NULL
+                 AND LENGTH(regexp_replace(u.phone, '\\D', '', 'g')) >= 10
+                 AND LENGTH(regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g')) >= 10
+                 AND RIGHT(regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g'), 10)
+                     = RIGHT(regexp_replace(u.phone, '\\D', '', 'g'), 10))
            )
            LIMIT 1;`,
           [tripId, userId]
         );
-
-        const member = memberRes.rows[0];
-        if (member) {
-          return { isOwner: false, isMember: true, canAccess: true, role: member.role || "member" };
+        memberRow = memberRes.rows[0] || null;
+      } catch (qErr: any) {
+        if (qErr?.code === "42703") {
+          // Missing verification columns -> treat email/phone as unverified and match strictly by user_id/id
+          const fallbackRes = await poolInstance.query(
+            `SELECT tm.role FROM public.trip_members tm
+             WHERE tm.trip_id = $1 AND (tm.user_id = $2 OR tm.id = $2)
+             LIMIT 1;`,
+            [tripId, userId]
+          );
+          memberRow = fallbackRes.rows[0] || null;
+        } else {
+          throw qErr;
         }
-
-        if (Array.isArray(trip.member_user_ids) && trip.member_user_ids.includes(userId)) {
-          return { isOwner: false, isMember: true, canAccess: true, role: "member" };
-        }
-
-        return { isOwner: false, isMember: false, canAccess: false };
       }
+
+      if (memberRow) {
+        return { isOwner: false, isMember: true, canAccess: true, role: memberRow.role || "member" };
+      }
+
+      if (Array.isArray(trip.member_user_ids) && trip.member_user_ids.includes(userId)) {
+        return { isOwner: false, isMember: true, canAccess: true, role: "member" };
+      }
+
+      return { isOwner: false, isMember: false, canAccess: false };
     } catch {
-      if (process.env.NODE_ENV === "production") {
-        return { isOwner: false, isMember: false, canAccess: false };
-      }
+      return { isOwner: false, isMember: false, canAccess: false, dbError: true };
     }
-  } else if (process.env.NODE_ENV === "production") {
-    return { isOwner: false, isMember: false, canAccess: false };
   }
 
-  // Local store fallback (non-production only)
+  if (!isLocalStoreAllowed()) {
+    return { isOwner: false, isMember: false, canAccess: false, dbError: true };
+  }
+
+  // Local store fallback (opt-in non-production only)
   const store = getLocalStore();
   const trip = store.trips.find((t) => t.id === tripId);
   if (!trip) {
@@ -692,6 +857,12 @@ export async function checkTripAuthorization(
   );
   if (member) {
     return { isOwner: false, isMember: true, canAccess: true, role: member.role || "member" };
+  }
+  if (Array.isArray(trip.memberUserIds) && trip.memberUserIds.includes(userId)) {
+    return { isOwner: false, isMember: true, canAccess: true, role: "member" };
+  }
+  if (Array.isArray(trip.member_user_ids) && trip.member_user_ids.includes(userId)) {
+    return { isOwner: false, isMember: true, canAccess: true, role: "member" };
   }
 
   return { isOwner: false, isMember: false, canAccess: false };
@@ -797,17 +968,23 @@ export function validatePasswordStrength(password: unknown): { valid: boolean; e
 }
 
 export const BCRYPT_COST = 12;
+const SCRYPT_KEYLEN = 64;
+const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1 };
 
+// Fix 8: Hash passwords with Node crypto.scrypt and a per-user 16-byte random salt
 export function hashPasswordNode(password: string): string {
-  return bcrypt.hashSync(password, BCRYPT_COST);
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derivedKey = crypto.scryptSync(password, salt, SCRYPT_KEYLEN, SCRYPT_OPTIONS).toString("hex");
+  return `scrypt$${salt}$${derivedKey}`;
 }
 
 export interface PasswordVerificationResult {
   valid: boolean;
   needsRehash: boolean;
-  method: "bcrypt" | "legacy_sha256" | "none";
+  method: "scrypt" | "bcrypt" | "legacy_sha256" | "none";
 }
 
+// Fix 8: Verify scrypt with timingSafeEqual and support lazy migration from legacy bcrypt and salted SHA-256 hashes
 export function verifyPasswordMatchNode(
   inputPassword: string,
   storedHashOrPassword?: string | null
@@ -818,7 +995,31 @@ export function verifyPasswordMatchNode(
 
   const trimmedStored = storedHashOrPassword.trim();
 
-  // 1. Modern Bcrypt hash check ($2a$, $2b$, $2y$)
+  // 1. Primary: Modern per-user salted scrypt hash (scrypt$<saltHex>$<keyHex>)
+  if (trimmedStored.startsWith("scrypt$")) {
+    const parts = trimmedStored.split("$");
+    if (parts.length !== 3 || !parts[1] || !parts[2]) {
+      return { valid: false, needsRehash: false, method: "none" };
+    }
+    try {
+      const [, salt, storedHex] = parts;
+      const storedBuf = Buffer.from(storedHex, "hex");
+      const derivedBuf = crypto.scryptSync(inputPassword, salt, storedBuf.length || SCRYPT_KEYLEN, SCRYPT_OPTIONS);
+      if (storedBuf.length !== derivedBuf.length) {
+        return { valid: false, needsRehash: false, method: "none" };
+      }
+      const match = crypto.timingSafeEqual(storedBuf, derivedBuf);
+      return {
+        valid: match,
+        needsRehash: false,
+        method: match ? "scrypt" : "none",
+      };
+    } catch {
+      return { valid: false, needsRehash: false, method: "none" };
+    }
+  }
+
+  // 2. Legacy Bcrypt hash check ($2a$, $2b$, $2y$) -> lazily migrate to scrypt on login
   if (
     trimmedStored.startsWith("$2a$") ||
     trimmedStored.startsWith("$2b$") ||
@@ -826,10 +1027,9 @@ export function verifyPasswordMatchNode(
   ) {
     try {
       const match = bcrypt.compareSync(inputPassword, trimmedStored);
-      const rounds = bcrypt.getRounds(trimmedStored);
       return {
         valid: match,
-        needsRehash: match && rounds < BCRYPT_COST,
+        needsRehash: match,
         method: match ? "bcrypt" : "none",
       };
     } catch {
@@ -837,22 +1037,22 @@ export function verifyPasswordMatchNode(
     }
   }
 
-  // 2. Reject exact plaintext passwords in all environments
-  // 3. Reject weak unsalted SHA-256 and simple hashes (e.g. fb_*)
+  // 3. Reject exact plaintext passwords and weak simple hashes (e.g. fb_*)
   if (trimmedStored === inputPassword || trimmedStored.startsWith("fb_")) {
     return { valid: false, needsRehash: false, method: "none" };
   }
 
-  // 4. Safe legacy migration path: Salted SHA-256 with custom env salt or legacy salt
-  if (PASSWORD_SALT) {
-    const envSalted = crypto.createHash("sha256").update(inputPassword + PASSWORD_SALT).digest("hex");
-    if (trimmedStored === envSalted) {
+  // 4. Legacy migration path: Salted SHA-256 with configured PASSWORD_SALT or legacy salt -> lazily migrate to scrypt
+  const envSalt = (process.env.PASSWORD_SALT || "").trim();
+  if (envSalt) {
+    const envSalted = crypto.createHash("sha256").update(inputPassword + envSalt).digest("hex");
+    if (timingSafeCompare(trimmedStored, envSalted)) {
       return { valid: true, needsRehash: true, method: "legacy_sha256" };
     }
   }
 
   const legacySalted = crypto.createHash("sha256").update(inputPassword + "_tripsplit_salt_v1").digest("hex");
-  if (trimmedStored === legacySalted) {
+  if (timingSafeCompare(trimmedStored, legacySalted)) {
     return { valid: true, needsRehash: true, method: "legacy_sha256" };
   }
 
@@ -1167,11 +1367,22 @@ export function logSecurityEvent(event: string, details: Record<string, any>): v
   console.log(JSON.stringify(logRecord));
 }
 
+// Fix 9: Validate incoming x-request-id (max 64 chars, [A-Za-z0-9_-]) and generate UUIDs instead of Math.random/Date.now
+export const SAFE_REQUEST_ID_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function resolveSafeRequestId(rawHeader: unknown): string {
+  const val = Array.isArray(rawHeader) ? String(rawHeader[0] || "").trim() : String(rawHeader || "").trim();
+  if (val && SAFE_REQUEST_ID_REGEX.test(val)) {
+    return val;
+  }
+  return crypto.randomUUID();
+}
+
 export function sendJson(res: any, statusCode: number, data: any) {
   setCorsHeaders(res);
   res.setHeader("Content-Type", "application/json");
   if (!res.getHeader?.("x-request-id") && typeof res.setHeader === "function") {
-    res.setHeader("X-Request-Id", `req_${Math.random().toString(36).substring(2, 10)}_${Date.now().toString(36)}`);
+    res.setHeader("X-Request-Id", crypto.randomUUID());
   }
   if (typeof res.status === "function") {
     res.status(statusCode).json(data);
@@ -1438,7 +1649,7 @@ export function validateWithSchema<T>(
   return { success: false, error: safeMessage };
 }
 
-// In-memory fallback for non-production environments
+// In-memory fallback (dev/test opt-in only via ALLOW_LOCAL_STORE=true)
 export interface LocalUserRecord {
   id: string;
   email: string | null;
@@ -1448,6 +1659,9 @@ export interface LocalUserRecord {
   avatar_url?: string;
   bio?: string;
   password_hash: string;
+  token_version?: number;
+  email_verified?: boolean;
+  phone_verified?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1472,6 +1686,11 @@ export interface ServerStoreSchema {
   expenses: any[];
   payments: any[];
   activities: any[];
+}
+
+// Fix 3: Local store is strictly disabled in production and allowed in dev only when ALLOW_LOCAL_STORE=true
+export function isLocalStoreAllowed(): boolean {
+  return process.env.NODE_ENV !== "production" && process.env.ALLOW_LOCAL_STORE === "true";
 }
 
 let inMemoryStore: ServerStoreSchema = {
@@ -1509,8 +1728,8 @@ let inMemoryStore: ServerStoreSchema = {
 };
 
 export function getLocalStore(): ServerStoreSchema {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("Local JSON/in-memory store fallback is disabled in production.");
+  if (!isLocalStoreAllowed()) {
+    throw new Error("Local JSON/in-memory store fallback is disabled unless ALLOW_LOCAL_STORE=true in non-production.");
   }
   return inMemoryStore;
 }
@@ -1518,8 +1737,8 @@ export function getLocalStore(): ServerStoreSchema {
 export const loadLocalStore = getLocalStore;
 
 export function saveLocalStore(data: ServerStoreSchema): void {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("Local JSON/in-memory store fallback is disabled in production.");
+  if (!isLocalStoreAllowed()) {
+    throw new Error("Local JSON/in-memory store fallback is disabled unless ALLOW_LOCAL_STORE=true in non-production.");
   }
   inMemoryStore = {
     users: Array.isArray(data.users) ? data.users : [],
@@ -1581,22 +1800,20 @@ export function saveLocalUser(user: LocalUserRecord): void {
   saveLocalStore(store);
 }
 
+// Fix 6: Only match verified email/phone using exact normalized last-10-digit comparison
 export function getFullTripsForUser(userId: string) {
   const store = getLocalStore();
   const userObj = store.users.find((u) => u.id === userId);
-  const userEmail = userObj?.email?.trim().toLowerCase() || "";
-  const userPhoneDigits = (userObj?.phone || "").replace(/\D/g, "");
+  const userEmail = userObj?.email_verified ? (userObj.email?.trim().toLowerCase() || "") : "";
+  const userPhoneLast10 = userObj?.phone_verified ? normalizePhoneLast10(userObj.phone) : "";
 
   const memberTripIds = new Set(
     store.trip_members
       .filter((m) => {
         if (m.user_id === userId || m.id === userId) return true;
         if (userEmail && m.email && m.email.trim().toLowerCase() === userEmail) return true;
-        if (userPhoneDigits.length >= 7 && m.phone) {
-          const mDigits = m.phone.replace(/\D/g, "");
-          if (mDigits.length >= 7 && (mDigits.endsWith(userPhoneDigits) || userPhoneDigits.endsWith(mDigits))) {
-            return true;
-          }
+        if (userPhoneLast10 && m.phone && normalizePhoneLast10(m.phone) === userPhoneLast10) {
+          return true;
         }
         return false;
       })
@@ -1604,8 +1821,9 @@ export function getFullTripsForUser(userId: string) {
   );
 
   const matchingTrips = store.trips.filter((t) => {
-    if (t.owner_id === userId) return true;
+    if (t.owner_id === userId || t.ownerId === userId) return true;
     if (Array.isArray(t.member_user_ids) && t.member_user_ids.includes(userId)) return true;
+    if (Array.isArray(t.memberUserIds) && t.memberUserIds.includes(userId)) return true;
     if (memberTripIds.has(t.id)) return true;
     return false;
   });
@@ -1624,28 +1842,25 @@ export async function linkUserToTripMembersInDb(
   userId: string,
   email?: string | null,
   phone?: string | null,
-  name?: string | null
+  name?: string | null,
+  options: { emailVerified?: boolean; phoneVerified?: boolean } = {}
 ): Promise<{ linkedTripsCount: number; linkedMembersCount: number }> {
-  const cleanEmail = (email || "").trim().toLowerCase();
-  const cleanDigits = (phone || "").replace(/\D/g, "");
-  const phoneTail = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits.length >= 7 ? cleanDigits : "";
+  // Fix 6: Only link placeholder members when the user's email or phone is verified and matches exact normalized values
+  const cleanEmail = options.emailVerified ? (email || "").trim().toLowerCase() : "";
+  const phoneLast10 = options.phoneVerified ? normalizePhoneLast10(phone) : "";
 
-  if (!userId || (!cleanEmail && !phoneTail)) {
+  if (!userId || (!cleanEmail && !phoneLast10)) {
     return { linkedTripsCount: 0, linkedMembersCount: 0 };
   }
 
   const linkedTripIds = new Set<string>();
   let linkedMembersCount = 0;
 
-  if (process.env.NODE_ENV !== "production") {
+  if (!dbPool && isLocalStoreAllowed()) {
     const store = getLocalStore();
     for (const m of store.trip_members) {
-      const emailMatch = cleanEmail && m.email && m.email.trim().toLowerCase() === cleanEmail;
-      const mDigits = (m.phone || "").replace(/\D/g, "");
-      const phoneMatch =
-        phoneTail &&
-        mDigits.length >= 7 &&
-        (mDigits.endsWith(phoneTail) || phoneTail.endsWith(mDigits));
+      const emailMatch = Boolean(cleanEmail && m.email && m.email.trim().toLowerCase() === cleanEmail);
+      const phoneMatch = Boolean(phoneLast10 && m.phone && normalizePhoneLast10(m.phone) === phoneLast10);
 
       if ((emailMatch || phoneMatch) && m.user_id !== userId) {
         m.user_id = userId;
@@ -1664,6 +1879,7 @@ export async function linkUserToTripMembersInDb(
         }
       }
     }
+    saveLocalStore(store);
   }
 
   if (dbPool) {
@@ -1679,13 +1895,16 @@ export async function linkUserToTripMembersInDb(
                ELSE name
              END
          WHERE (user_id IS NULL OR user_id <> $1)
+           AND NOT EXISTS (
+             SELECT 1 FROM public.users u2 WHERE u2.id = public.trip_members.user_id AND u2.id <> $1
+           )
            AND (
              ($2 <> '' AND LOWER(TRIM(COALESCE(email, ''))) = $2)
-             OR ($5 <> '' AND LENGTH(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g')) >= 7
-                 AND RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), LENGTH($5)) = $5)
+             OR ($5 <> '' AND LENGTH(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g')) >= 10
+                 AND RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $5)
            )
          RETURNING trip_id;`,
-        [userId, cleanEmail, phone || null, name || null, phoneTail]
+        [userId, cleanEmail, phoneLast10 ? (phone || null) : null, name || null, phoneLast10]
       );
 
       for (const row of matchRes.rows) {

@@ -1,5 +1,8 @@
+import crypto from "crypto";
 import {
-  pool,
+  getDbPool,
+  isLocalStoreAllowed,
+  validateProductionSecrets,
   hashPasswordNode,
   validatePasswordStrength,
   generateSessionToken,
@@ -10,7 +13,6 @@ import {
   sendJson,
   findLocalUser,
   saveLocalUser,
-  linkUserToTripMembersInDb,
   checkRateLimit,
   sendRateLimitExceeded,
   getClientIp,
@@ -38,11 +40,14 @@ async function handler(req: any, res: any) {
     return sendJson(res, 403, { success: false, error: csrf.error || "CSRF validation failed" });
   }
 
-  if (process.env.NODE_ENV === "production" && (!process.env.SESSION_SECRET || !process.env.SESSION_SECRET.trim())) {
-    console.error("CRITICAL SECURITY ERROR: SESSION_SECRET environment variable is required in production.");
+  // Fix 8: Fail closed in production if required secrets are missing or too short
+  try {
+    validateProductionSecrets();
+  } catch {
+    console.error("CRITICAL SECURITY ERROR: Required production secrets are missing or too short.");
     return sendJson(res, 500, {
       success: false,
-      error: "Server configuration error: SESSION_SECRET is missing.",
+      error: "Server configuration error: required production secrets are missing.",
     });
   }
 
@@ -59,7 +64,7 @@ async function handler(req: any, res: any) {
 
   const body = parseBody(req);
   const parsed = validateWithSchema(signupBodySchema, body);
-  if (!parsed.success) {
+  if (!parsed.success || !parsed.data) {
     return sendJson(res, 400, { success: false, error: parsed.error });
   }
 
@@ -68,6 +73,7 @@ async function handler(req: any, res: any) {
   const trimmedEmail = (email || "").trim().toLowerCase();
   const rawPhone = (phone || "").trim();
   const cleanDigits = rawPhone.replace(/\D/g, "");
+  const phoneTail = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : "";
   const inputPassword = password || "";
 
   if (!trimmedName) {
@@ -85,24 +91,21 @@ async function handler(req: any, res: any) {
     });
   }
 
-  if (process.env.NODE_ENV !== "production") {
-    const existingLocal = findLocalUser(trimmedEmail) || (cleanDigits.length >= 7 ? findLocalUser(cleanDigits) : null);
-    if (existingLocal) {
-      return sendJson(res, 409, {
-        success: false,
-        error: "An account with this email or phone already exists. Please log in with your password.",
-      });
-    }
-  }
+  const dbPool = getDbPool();
+  // Fix 9: Use crypto.randomUUID() instead of Date.now()/Math.random() for user IDs
+  const userId = `u_${crypto.randomUUID()}`;
+  const hashedPassword = hashPasswordNode(inputPassword);
+  const createdAt = new Date().toISOString();
 
-  if (pool) {
+  if (dbPool) {
     try {
-      const existingRes = await pool.query(
+      const existingRes = await dbPool.query(
         `SELECT id, email, phone FROM public.users
-         WHERE LOWER(TRIM(email)) = $1
-            OR ($2 <> '' AND regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') = $2)
+         WHERE LOWER(TRIM(COALESCE(email, ''))) = $1
+            OR ($2 <> '' AND LENGTH(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g')) >= 10
+                AND RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $2)
          LIMIT 1;`,
-        [trimmedEmail, cleanDigits.length >= 7 ? cleanDigits : ""]
+        [trimmedEmail, phoneTail]
       );
 
       if (existingRes.rows.length > 0) {
@@ -111,20 +114,54 @@ async function handler(req: any, res: any) {
           error: "An account with this email or phone already exists. Please log in with your password.",
         });
       }
-    } catch {
-      if (process.env.NODE_ENV === "production") {
-        return sendJson(res, 503, { success: false, error: "Database unavailable" });
+
+      try {
+        await dbPool.query(
+          `INSERT INTO public.users (id, email, name, phone, avatar_color, bio, password_hash, token_version, email_verified, phone_verified, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 1, false, false, NOW(), NOW());`,
+          [
+            userId,
+            trimmedEmail,
+            trimmedName,
+            rawPhone || null,
+            avatarColor || "#E39A2D",
+            bio || "Travel Enthusiast",
+            hashedPassword,
+          ]
+        );
+      } catch (insErr: any) {
+        if (insErr?.code === "42703") {
+          await dbPool.query(
+            `INSERT INTO public.users (id, email, name, phone, avatar_color, bio, password_hash, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW());`,
+            [
+              userId,
+              trimmedEmail,
+              trimmedName,
+              rawPhone || null,
+              avatarColor || "#E39A2D",
+              bio || "Travel Enthusiast",
+              hashedPassword,
+            ]
+          );
+        } else {
+          throw insErr;
+        }
       }
+    } catch {
+      // Fix 3: Never silently fall back to local store when Postgres fails
+      return sendJson(res, 503, { success: false, error: "Database unavailable" });
     }
-  } else if (process.env.NODE_ENV === "production") {
-    return sendJson(res, 503, { success: false, error: "Database unavailable" });
-  }
+  } else if (isLocalStoreAllowed()) {
+    const existingLocal =
+      findLocalUser(trimmedEmail) || (phoneTail ? findLocalUser(phoneTail) : null);
+    if (existingLocal) {
+      return sendJson(res, 409, {
+        success: false,
+        error: "An account with this email or phone already exists. Please log in with your password.",
+      });
+    }
 
-  const userId = `u_${Math.random().toString(36).substring(2, 9)}_${Date.now().toString(36)}`;
-  const hashedPassword = hashPasswordNode(inputPassword);
-  const createdAt = new Date().toISOString();
-
-  if (process.env.NODE_ENV !== "production") {
     const localUserRecord: LocalUserRecord = {
       id: userId,
       email: trimmedEmail,
@@ -133,35 +170,16 @@ async function handler(req: any, res: any) {
       avatar_color: avatarColor || "#E39A2D",
       bio: bio || "Travel Enthusiast",
       password_hash: hashedPassword,
+      token_version: 1,
+      email_verified: false,
+      phone_verified: false,
       created_at: createdAt,
       updated_at: createdAt,
     };
     saveLocalUser(localUserRecord);
+  } else {
+    return sendJson(res, 503, { success: false, error: "Database unavailable" });
   }
-
-  if (pool) {
-    try {
-      await pool.query(
-        `INSERT INTO public.users (id, email, name, phone, avatar_color, bio, password_hash, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW());`,
-        [
-          userId,
-          trimmedEmail,
-          trimmedName,
-          rawPhone || null,
-          avatarColor || "#E39A2D",
-          bio || "Travel Enthusiast",
-          hashedPassword,
-        ]
-      );
-    } catch {
-      if (process.env.NODE_ENV === "production") {
-        return sendJson(res, 503, { success: false, error: "Database unavailable" });
-      }
-    }
-  }
-
-  await linkUserToTripMembersInDb(pool, userId, trimmedEmail, rawPhone || null, trimmedName);
 
   const userAccount = {
     id: userId,
@@ -175,7 +193,7 @@ async function handler(req: any, res: any) {
 
   logSecurityEvent("AUTH_SIGNUP_SUCCESS", { userId, ip: clientIp });
 
-  const sessionToken = generateSessionToken(userId, trimmedEmail, trimmedName);
+  const sessionToken = generateSessionToken(userId, trimmedEmail, trimmedName, 1);
   setSessionCookie(res, sessionToken, req);
   return sendJson(res, 200, { success: true, user: userAccount });
 }

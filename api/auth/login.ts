@@ -1,8 +1,9 @@
 import {
-  pool,
+  getDbPool,
+  isLocalStoreAllowed,
+  validateProductionSecrets,
   hashPasswordNode,
   verifyPasswordMatchNode,
-  validatePasswordStrength,
   generateSessionToken,
   verifyAuthRequest,
   verifyCsrfRequest,
@@ -21,8 +22,6 @@ import {
   sendRateLimitExceeded,
   getClientIp,
   logSecurityEvent,
-  updatePasswordBodySchema,
-  validateWithSchema,
 } from "../_shared.js";
 
 export default async function handler(req: any, res: any) {
@@ -37,11 +36,14 @@ export default async function handler(req: any, res: any) {
     return sendJson(res, 405, { success: false, error: "Method Not Allowed" });
   }
 
-  if (process.env.NODE_ENV === "production" && (!process.env.SESSION_SECRET || !process.env.SESSION_SECRET.trim())) {
-    console.error("CRITICAL SECURITY ERROR: SESSION_SECRET environment variable is required in production.");
+  // Fix 8: Fail closed in production if SESSION_SECRET or PASSWORD_SALT is missing or < 32 chars
+  try {
+    validateProductionSecrets();
+  } catch {
+    console.error("CRITICAL SECURITY ERROR: Required production secrets are missing or too short.");
     return sendJson(res, 500, {
       success: false,
-      error: "Server configuration error: SESSION_SECRET is missing.",
+      error: "Server configuration error: required production secrets are missing.",
     });
   }
 
@@ -49,6 +51,7 @@ export default async function handler(req: any, res: any) {
   const body = parseBody(req);
   const queryAction = String(req.query?.action || body?.action || "").trim();
   const clientIp = getClientIp(req);
+  const dbPool = getDbPool();
 
   // 0. Handle /api/auth/logout (or ?action=logout)
   if (queryAction === "logout" || url.includes("/logout")) {
@@ -64,6 +67,7 @@ export default async function handler(req: any, res: any) {
   }
 
   // 1. Handle /api/auth/revoke-all-sessions (or ?action=revoke-all-sessions)
+  // Fix 7: Return 500 if Postgres update fails (never report success); keep token_version consistent
   if (queryAction === "revoke-all-sessions" || url.includes("/revoke-all-sessions")) {
     const authResult = await verifyAuthRequest(req);
     if (!authResult.authorized || !authResult.userId) {
@@ -74,28 +78,52 @@ export default async function handler(req: any, res: any) {
     }
 
     const userId = authResult.userId;
-    if (pool) {
+
+    if (dbPool) {
+      let newVersion = 0;
       try {
-        await pool.query(
-          "UPDATE public.users SET token_version = COALESCE(token_version, 1) + 1, updated_at = NOW() WHERE id = $1;",
+        const revRes = await dbPool.query(
+          "UPDATE public.users SET token_version = COALESCE(token_version, 1) + 1, updated_at = NOW() WHERE id = $1 RETURNING token_version;",
           [userId]
         );
+        if (!revRes.rows || revRes.rows.length === 0) {
+          return sendJson(res, 500, {
+            success: false,
+            error: "Failed to revoke sessions: user record not found.",
+          });
+        }
+        newVersion = Number(revRes.rows[0].token_version || 2);
       } catch {
-        if (process.env.NODE_ENV === "production") {
-          return sendJson(res, 503, { success: false, error: "Database unavailable" });
+        // Fix 7: Never swallow Postgres write errors or report success
+        return sendJson(res, 500, {
+          success: false,
+          error: "Failed to revoke sessions due to database error.",
+        });
+      }
+
+      // Keep optional dev local store synchronized if explicitly enabled
+      if (isLocalStoreAllowed()) {
+        const store = getLocalStore();
+        const u = store.users.find((user) => user.id === userId);
+        if (u) {
+          u.token_version = newVersion;
+          saveLocalStore(store);
         }
       }
-    } else if (process.env.NODE_ENV === "production") {
-      return sendJson(res, 503, { success: false, error: "Database unavailable" });
-    }
-
-    if (process.env.NODE_ENV !== "production") {
+    } else if (isLocalStoreAllowed()) {
       const store = getLocalStore();
-      const u = store.users.find((u) => u.id === userId);
+      const u = store.users.find((user) => user.id === userId);
       if (u) {
-        (u as any).token_version = ((u as any).token_version || 1) + 1;
+        u.token_version = Number(u.token_version || 1) + 1;
         saveLocalStore(store);
+      } else {
+        return sendJson(res, 500, {
+          success: false,
+          error: "Failed to revoke sessions: user record not found.",
+        });
       }
+    } else {
+      return sendJson(res, 503, { success: false, error: "Database unavailable" });
     }
 
     clearSessionCookie(res, req);
@@ -106,194 +134,15 @@ export default async function handler(req: any, res: any) {
     });
   }
 
-  // 2. Handle /api/auth/update-password (or ?action=update-password)
+  // Fix 8: /api/auth/update-password is now handled strictly by its own handler (api/auth/update-password.ts)
   if (queryAction === "update-password" || url.includes("/update-password")) {
-    const pwRate = await checkRateLimit(`pw_ip_${clientIp}`, 5, 5 * 60 * 1000);
-    if (!pwRate.allowed) {
-      logSecurityEvent("RATE_LIMIT_EXCEEDED", {
-        scope: "update-password",
-        ip: clientIp,
-      });
-      return sendRateLimitExceeded(
-        res,
-        pwRate.retryAfterSec,
-        "Too many password update attempts. Please try again later."
-      );
-    }
-
-    const pwValidation = validateWithSchema(updatePasswordBodySchema, body);
-    if (!pwValidation.success) {
-      return sendJson(res, 400, {
-        success: false,
-        error: pwValidation.error,
-      });
-    }
-
-    const { newPassword } = pwValidation.data;
-    const strength = validatePasswordStrength(newPassword);
-    if (!strength.valid) {
-      return sendJson(res, 400, {
-        success: false,
-        error: strength.error || "Password does not meet security requirements.",
-      });
-    }
-
-    let resolvedUserId = "";
-    let resolvedEmail = "";
-
-    const authResult = await verifyAuthRequest(req);
-    if (authResult.authorized && authResult.userId) {
-      resolvedUserId = authResult.userId;
-      if (authResult.session?.email) {
-        resolvedEmail = authResult.session.email.trim().toLowerCase();
-      }
-    } else if (authResult.statusCode === 403) {
-      return sendJson(res, 403, {
-        success: false,
-        error: authResult.error || "CSRF validation failed",
-      });
-    } else {
-      const authHeader = String(req.headers?.authorization || req.headers?.Authorization || "");
-      const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-      const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "";
-      const supabaseKey =
-        process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.VITE_SUPABASE_ANON_KEY ||
-        process.env.SUPABASE_ANON_KEY ||
-        "";
-
-      if (bearerToken && supabaseUrl && supabaseKey) {
-        const csrf = verifyCsrfRequest(req);
-        if (!csrf.valid) {
-          return sendJson(res, 403, { success: false, error: csrf.error || "CSRF validation failed" });
-        }
-        try {
-          const userResp = await fetch(`${supabaseUrl.replace(/\/$/, "")}/auth/v1/user`, {
-            headers: {
-              Authorization: `Bearer ${bearerToken}`,
-              apikey: supabaseKey,
-            },
-          });
-          if (userResp.ok) {
-            const supaUser = await userResp.json();
-            if (supaUser && (supaUser.id || supaUser.email)) {
-              resolvedUserId = supaUser.id || "";
-              resolvedEmail = supaUser.email ? String(supaUser.email).trim().toLowerCase() : "";
-            }
-          }
-        } catch {}
-      }
-    }
-
-    if (!resolvedUserId && !resolvedEmail) {
-      return sendJson(res, 401, {
-        success: false,
-        error: "Unauthorized: Valid session or recovery token required to update password.",
-      });
-    }
-
-    const newHashed = hashPasswordNode(newPassword);
-    let updatedUser: any = null;
-    let newTokenVersion = 1;
-
-    if (pool) {
-      try {
-        const updateRes = resolvedUserId
-          ? await pool.query(
-              `UPDATE public.users
-               SET password_hash = $1,
-                   token_version = COALESCE(token_version, 1) + 1,
-                   updated_at = NOW()
-               WHERE id = $2
-               RETURNING id, email, name, token_version;`,
-              [newHashed, resolvedUserId]
-            )
-          : await pool.query(
-              `UPDATE public.users
-               SET password_hash = $1,
-                   token_version = COALESCE(token_version, 1) + 1,
-                   updated_at = NOW()
-               WHERE LOWER(TRIM(COALESCE(email, ''))) = $2
-               RETURNING id, email, name, token_version;`,
-              [newHashed, resolvedEmail]
-            );
-        updatedUser = updateRes.rows[0];
-        if (updatedUser) {
-          newTokenVersion = Number(updatedUser.token_version || 1);
-        }
-      } catch (updErr: any) {
-        if (updErr?.code === "42703") {
-          try {
-            const fallbackUpdate = resolvedUserId
-              ? await pool.query(
-                  `UPDATE public.users
-                   SET password_hash = $1,
-                       updated_at = NOW()
-                   WHERE id = $2
-                   RETURNING id, email, name;`,
-                  [newHashed, resolvedUserId]
-                )
-              : await pool.query(
-                  `UPDATE public.users
-                   SET password_hash = $1,
-                       updated_at = NOW()
-                   WHERE LOWER(TRIM(COALESCE(email, ''))) = $2
-                   RETURNING id, email, name;`,
-                  [newHashed, resolvedEmail]
-                );
-            updatedUser = fallbackUpdate.rows[0];
-          } catch {
-            if (process.env.NODE_ENV === "production") {
-              return sendJson(res, 503, { success: false, error: "Database unavailable" });
-            }
-          }
-        } else if (process.env.NODE_ENV === "production") {
-          return sendJson(res, 503, { success: false, error: "Database unavailable" });
-        }
-      }
-    } else if (process.env.NODE_ENV === "production") {
-      return sendJson(res, 503, { success: false, error: "Database unavailable" });
-    }
-
-    if (process.env.NODE_ENV !== "production") {
-      const store = getLocalStore();
-      const localU = store.users.find((u) =>
-        resolvedUserId
-          ? u.id === resolvedUserId
-          : Boolean(resolvedEmail && u.email && u.email.trim().toLowerCase() === resolvedEmail)
-      );
-      if (localU) {
-        localU.password_hash = newHashed;
-        localU.updated_at = new Date().toISOString();
-        (localU as any).token_version = ((localU as any).token_version || 1) + 1;
-        newTokenVersion = (localU as any).token_version;
-        saveLocalStore(store);
-        if (!updatedUser) {
-          updatedUser = localU;
-        }
-      }
-    }
-
-    const finalUserId = updatedUser?.id || resolvedUserId;
-    const finalEmail = updatedUser?.email || resolvedEmail;
-    const finalName = updatedUser?.name || "Traveler";
-    if (finalUserId) {
-      const freshToken = generateSessionToken(finalUserId, finalEmail, finalName, newTokenVersion);
-      setSessionCookie(res, freshToken, req);
-    }
-
-    logSecurityEvent("AUTH_PASSWORD_UPDATED", {
-      userId: finalUserId,
-      ip: clientIp,
-    });
-
-    return sendJson(res, 200, {
-      success: true,
-      message: "Password updated and synchronized across all sign-in methods.",
+    return sendJson(res, 404, {
+      success: false,
+      error: "Use the dedicated /api/auth/update-password endpoint.",
     });
   }
 
-  // 3. Standard Login Flow
+  // 2. Standard Login Flow
   const loginCsrf = verifyCsrfRequest(req);
   if (!loginCsrf.valid) {
     return sendJson(res, 403, { success: false, error: loginCsrf.error || "CSRF validation failed" });
@@ -348,16 +197,20 @@ export default async function handler(req: any, res: any) {
 
   let candidateUsers: any[] = [];
   let usedPostgres = false;
-  let dbDownError = false;
 
-  if (pool) {
+  if (dbPool) {
     try {
       const phoneTail = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : "";
       const usersQuery = `
-        SELECT id, email, name, phone, avatar_color, avatar_url, bio, password_hash, COALESCE(token_version, 1) AS token_version, created_at
+        SELECT id, email, name, phone, avatar_color, avatar_url, bio, password_hash,
+               COALESCE(token_version, 1) AS token_version,
+               COALESCE(email_verified, false) AS email_verified,
+               COALESCE(phone_verified, false) AS phone_verified,
+               created_at
         FROM public.users
         WHERE LOWER(TRIM(COALESCE(email, ''))) = $1
-           OR ($2 <> '' AND RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $2)
+           OR ($2 <> '' AND LENGTH(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g')) >= 10
+               AND RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $2)
         ORDER BY
           CASE WHEN LOWER(TRIM(COALESCE(email, ''))) = $1 THEN 0 ELSE 1 END,
           updated_at DESC NULLS LAST,
@@ -365,23 +218,28 @@ export default async function handler(req: any, res: any) {
         LIMIT 5;
       `;
       try {
-        const userRes = await pool.query(usersQuery, [trimmedLower, phoneTail]);
+        const userRes = await dbPool.query(usersQuery, [trimmedLower, phoneTail]);
         candidateUsers = userRes.rows || [];
         usedPostgres = true;
       } catch (qErr: any) {
         if (qErr?.code === "42703") {
-          // Fallback if public.users does not yet have token_version or updated_at column
+          // Schema fallback when verification/token_version columns are not migrated yet: treat as unverified
           const fallbackQuery = `
-            SELECT id, email, name, phone, avatar_color, avatar_url, bio, password_hash, 1 AS token_version, created_at
+            SELECT id, email, name, phone, avatar_color, avatar_url, bio, password_hash,
+                   1 AS token_version,
+                   false AS email_verified,
+                   false AS phone_verified,
+                   created_at
             FROM public.users
             WHERE LOWER(TRIM(COALESCE(email, ''))) = $1
-               OR ($2 <> '' AND RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $2)
+               OR ($2 <> '' AND LENGTH(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g')) >= 10
+                   AND RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $2)
             ORDER BY
               CASE WHEN LOWER(TRIM(COALESCE(email, ''))) = $1 THEN 0 ELSE 1 END,
               created_at DESC
             LIMIT 5;
           `;
-          const fallbackRes = await pool.query(fallbackQuery, [trimmedLower, phoneTail]);
+          const fallbackRes = await dbPool.query(fallbackQuery, [trimmedLower, phoneTail]);
           candidateUsers = fallbackRes.rows || [];
           usedPostgres = true;
         } else {
@@ -389,17 +247,16 @@ export default async function handler(req: any, res: any) {
         }
       }
     } catch {
-      dbDownError = true;
+      // Fix 3: Never fall back silently from Postgres error to local store; fail closed with 503
+      return sendJson(res, 503, { success: false, error: "Database unavailable" });
     }
-  } else {
-    dbDownError = true;
-  }
-
-  if (candidateUsers.length === 0 && process.env.NODE_ENV !== "production") {
+  } else if (isLocalStoreAllowed()) {
     const localUser = findLocalUser(rawInput);
     if (localUser) {
       candidateUsers = [localUser];
     }
+  } else {
+    return sendJson(res, 503, { success: false, error: "Database unavailable" });
   }
 
   if (candidateUsers.length === 0) {
@@ -508,13 +365,7 @@ export default async function handler(req: any, res: any) {
           }
         }
       } catch {}
-    } else if (process.env.NODE_ENV === "production" && dbDownError) {
-      return sendJson(res, 503, { success: false, error: "Database unavailable" });
     }
-  }
-
-  if (process.env.NODE_ENV === "production" && dbDownError && candidateUsers.length === 0) {
-    return sendJson(res, 503, { success: false, error: "Database unavailable" });
   }
 
   if (candidateUsers.length === 0) {
@@ -558,23 +409,27 @@ export default async function handler(req: any, res: any) {
     rehashUpgraded: passCheck.needsRehash,
   });
 
-  if (passCheck.needsRehash || !foundUser.password_hash?.startsWith("$2")) {
+  // Fix 8: Lazily migrate legacy bcrypt and salted SHA-256 hashes to per-user salted scrypt on successful login
+  if (passCheck.needsRehash || !foundUser.password_hash?.startsWith("scrypt$")) {
     const modernHash = hashPasswordNode(inputPassword);
-    if (usedPostgres && pool) {
+    if (usedPostgres && dbPool) {
       try {
-        await pool.query("UPDATE public.users SET password_hash = $1, updated_at = NOW() WHERE id = $2;", [
+        await dbPool.query("UPDATE public.users SET password_hash = $1, updated_at = NOW() WHERE id = $2;", [
           modernHash,
           foundUser.id,
         ]);
       } catch {}
-    }
-    if (process.env.NODE_ENV !== "production") {
+    } else if (!usedPostgres && isLocalStoreAllowed()) {
       foundUser.password_hash = modernHash;
       saveLocalUser(foundUser);
     }
   }
 
-  await linkUserToTripMembersInDb(pool, foundUser.id, foundUser.email, foundUser.phone, foundUser.name);
+  // Fix 6: Only auto-link placeholder members when the user's email or phone is verified
+  await linkUserToTripMembersInDb(dbPool, foundUser.id, foundUser.email, foundUser.phone, foundUser.name, {
+    emailVerified: Boolean(foundUser.email_verified),
+    phoneVerified: Boolean(foundUser.phone_verified),
+  });
 
   const userAccount = {
     id: foundUser.id,

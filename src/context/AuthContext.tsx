@@ -21,7 +21,10 @@ interface AuthContextType {
   sendPasswordReset: (
     email: string
   ) => Promise<{ success: boolean; error?: string; errorCode?: string; rawError?: any }>;
-  updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
+  updatePassword: (
+    newPassword: string,
+    currentPassword?: string
+  ) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   updateProfile: (updatedData: Partial<UserAccount>) => Promise<void>;
   deleteAccount: (userId: string) => void;
@@ -532,9 +535,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Update password (for password recovery or user settings)
+  // Update password (requires currentPassword for /api/auth/update-password; Supabase recovery flow updates via Supabase Auth)
   const updatePassword = async (
-    newPassword: string
+    newPassword: string,
+    currentPassword?: string
   ): Promise<{ success: boolean; error?: string }> => {
     if (!newPassword || newPassword.length < 8) {
       return { success: false, error: "Password must be at least 8 characters long." };
@@ -558,38 +562,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch {}
 
-    // Synchronize the bcrypt password_hash and token_version in PostgreSQL public.users (sets fresh HttpOnly cookie)
-    try {
-      const activeBearer = token || supabaseAccessToken || "";
+    // Only call /api/auth/update-password when currentPassword is supplied (server enforces current password verification)
+    if (currentPassword) {
+      try {
+        const activeBearer = token || supabaseAccessToken || "";
 
-      const resp = await fetch("/api/auth/update-password", {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Requested-With": "XMLHttpRequest",
-          ...(activeBearer ? { Authorization: `Bearer ${activeBearer}` } : {}),
-        },
-        body: JSON.stringify({
-          action: "update-password",
-          newPassword,
-        }),
-      });
+        const resp = await fetch("/api/auth/update-password", {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+            ...(activeBearer ? { Authorization: `Bearer ${activeBearer}` } : {}),
+          },
+          body: JSON.stringify({
+            currentPassword,
+            newPassword,
+          }),
+        });
 
-      if (!resp.ok && !supabaseUpdated) {
-        const errData = await resp.json().catch(() => ({}));
-        return {
-          success: false,
-          error: errData?.error || "Failed to update password on server.",
-        };
+        if (!resp.ok && !supabaseUpdated) {
+          const errData = await resp.json().catch(() => ({}));
+          return {
+            success: false,
+            error: errData?.error || "Failed to update password on server.",
+          };
+        }
+      } catch (syncErr: any) {
+        if (!supabaseUpdated) {
+          return {
+            success: false,
+            error: syncErr?.message || "Network error while updating password.",
+          };
+        }
       }
-    } catch (syncErr: any) {
-      if (!supabaseUpdated) {
-        return {
-          success: false,
-          error: syncErr?.message || "Network error while updating password.",
-        };
-      }
+    } else if (!supabaseUpdated) {
+      return {
+        success: false,
+        error: "Current password is required to update your password.",
+      };
     }
 
     setIsPasswordRecovery(false);

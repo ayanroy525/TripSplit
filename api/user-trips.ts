@@ -1,4 +1,11 @@
-import { pool, verifyAuthRequest, setCorsHeaders, sendJson, getFullTripsForUser } from "./_shared.js";
+import {
+  getDbPool,
+  isLocalStoreAllowed,
+  verifyAuthRequest,
+  setCorsHeaders,
+  sendJson,
+  getFullTripsForUser,
+} from "./_shared.js";
 import type { ApiRequest, ApiResponse, DbRecord, DbTripChildRow } from "./_types.js";
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
@@ -17,13 +24,19 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   const userId = authResult.userId;
+  const dbPool = getDbPool();
 
-  if (!pool) {
+  // Fix 3: Local store is strictly opt-in in non-production via ALLOW_LOCAL_STORE=true
+  if (!dbPool) {
+    if (!isLocalStoreAllowed()) {
+      return sendJson(res, 503, { success: false, error: "Database unavailable" });
+    }
     return sendJson(res, 200, { success: true, trips: getFullTripsForUser(userId) });
   }
 
   try {
-    const tripsQuery = `
+    // Fix 6: Exact last-10-digit phone matching (no LIKE substring) and verified-only email/phone matching
+    const verifiedTripsQuery = `
       SELECT DISTINCT t.*
       FROM public.trips t
       LEFT JOIN public.trip_members tm ON tm.trip_id = t.id
@@ -32,12 +45,40 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
          OR t.member_user_ids @> to_jsonb($1::text)
          OR tm.user_id = $1
          OR tm.id = $1
-         OR (u.email IS NOT NULL AND u.email <> '' AND LOWER(TRIM(tm.email)) = LOWER(TRIM(u.email)))
-         OR (u.phone IS NOT NULL AND LENGTH(regexp_replace(u.phone, '\\D', '', 'g')) >= 7
-             AND regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g') LIKE '%' || regexp_replace(u.phone, '\\D', '', 'g') || '%')
+         OR (COALESCE(u.email_verified, false) = true
+             AND u.email IS NOT NULL AND u.email <> ''
+             AND LOWER(TRIM(COALESCE(tm.email, ''))) = LOWER(TRIM(u.email)))
+         OR (COALESCE(u.phone_verified, false) = true
+             AND u.phone IS NOT NULL
+             AND LENGTH(regexp_replace(u.phone, '\\D', '', 'g')) >= 10
+             AND LENGTH(regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g')) >= 10
+             AND RIGHT(regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g'), 10)
+                 = RIGHT(regexp_replace(u.phone, '\\D', '', 'g'), 10))
       ORDER BY t.created_at DESC;
     `;
-    const tripsRes = await pool.query(tripsQuery, [userId]);
+
+    let tripsRes;
+    try {
+      tripsRes = await dbPool.query(verifiedTripsQuery, [userId]);
+    } catch (qErr: any) {
+      if (qErr?.code === "42703") {
+        // Unmigrated DB without email_verified/phone_verified -> treat email and phone as unverified (no match)
+        tripsRes = await dbPool.query(
+          `SELECT DISTINCT t.*
+           FROM public.trips t
+           LEFT JOIN public.trip_members tm ON tm.trip_id = t.id
+           WHERE t.owner_id = $1
+              OR t.member_user_ids @> to_jsonb($1::text)
+              OR tm.user_id = $1
+              OR tm.id = $1
+           ORDER BY t.created_at DESC;`,
+          [userId]
+        );
+      } else {
+        throw qErr;
+      }
+    }
+
     const trips = tripsRes.rows as DbRecord[];
 
     if (trips.length === 0) {
@@ -47,19 +88,19 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     // Batch-fetch all relational rows in 4 parallel queries instead of 4 * N queries
     const tripIds = trips.map((t) => t.id);
     const [membersRes, expensesRes, paymentsRes, activitiesRes] = await Promise.all([
-      pool.query<DbTripChildRow>(
+      dbPool.query<DbTripChildRow>(
         "SELECT * FROM public.trip_members WHERE trip_id = ANY($1::text[]) ORDER BY joined_at ASC;",
         [tripIds]
       ),
-      pool.query<DbTripChildRow>(
+      dbPool.query<DbTripChildRow>(
         "SELECT * FROM public.expenses WHERE trip_id = ANY($1::text[]) AND COALESCE(deleted, false) = false ORDER BY created_at DESC;",
         [tripIds]
       ),
-      pool.query<DbTripChildRow>(
+      dbPool.query<DbTripChildRow>(
         "SELECT * FROM public.payments WHERE trip_id = ANY($1::text[]) ORDER BY created_at DESC;",
         [tripIds]
       ),
-      pool.query<DbTripChildRow>(
+      dbPool.query<DbTripChildRow>(
         "SELECT * FROM public.activities WHERE trip_id = ANY($1::text[]) ORDER BY created_at DESC;",
         [tripIds]
       ),
@@ -104,6 +145,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return sendJson(res, 200, { success: true, trips: fullTrips });
   } catch {
     console.error("Error in /api/user-trips");
-    return sendJson(res, 500, { success: false, error: "Failed to load trips." });
+    return sendJson(res, 503, { success: false, error: "Database unavailable" });
   }
 }

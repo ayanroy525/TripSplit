@@ -1,8 +1,12 @@
 process.env.DISABLE_HMR = "true";
 import express, { Request, Response, NextFunction } from "express";
 import dotenv from "dotenv";
+import helmet from "helmet";
 import path from "path";
 import { fileURLToPath } from "url";
+
+dotenv.config();
+
 import {
   runDiagnosticSweep,
   get2AMISTScheduleInfo,
@@ -10,6 +14,7 @@ import {
 } from "./api/_health/_runner";
 import loginHandler from "./api/auth/login";
 import signupHandler from "./api/auth/signup";
+import updatePasswordHandler from "./api/auth/update-password";
 import tripHandler from "./api/trips/[tripId]";
 import userTripsHandler from "./api/user-trips";
 import syncMutationHandler from "./api/sync/mutation";
@@ -22,6 +27,8 @@ import telegramWebhookHandler from "./api/telegram/webhook";
 import telegramDetectChatHandler from "./api/telegram/_detect-chat";
 import { startTelegramPoller } from "./api/telegram/_poller";
 import {
+  validateProductionSecrets,
+  resolveSafeRequestId,
   verifyAuthRequest,
   verifyAdminRequest,
   sanitizeReceiptUrl as sharedSanitizeReceiptUrl,
@@ -29,18 +36,49 @@ import {
   type SessionPayload,
 } from "./api/_shared";
 
-dotenv.config();
+// Fix 8: Fail fast on startup in production when SESSION_SECRET or PASSWORD_SALT is missing or < 32 chars
+validateProductionSecrets();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+// Fix 9: Trust single reverse proxy hop so rate limiting and IP detection use the real client IP
 app.set("trust proxy", 1);
 const PORT = process.env.PORT || 3000;
+const isProd = process.env.NODE_ENV === "production";
+
+// Fix 9: Add helmet security headers and a basic Content-Security-Policy
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: isProd ? ["'self'"] : ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+        imgSrc: ["'self'", "data:", "blob:", "https:"],
+        connectSrc: [
+          "'self'",
+          "https://*.supabase.co",
+          "https://api.frankfurter.app",
+          "https://*.ingest.sentry.io",
+          "https://*.ingest.us.sentry.io",
+          "https://*.ingest.de.sentry.io",
+        ],
+        frameAncestors: isProd ? ["'none'"] : ["'self'", "https:"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+      },
+    },
+    frameguard: isProd ? { action: "deny" } : false,
+    crossOriginEmbedderPolicy: false,
+  })
+);
 
 // CORS Whitelist Protection & Security Headers using shared strict policy
 app.use((req, res, next) => {
-  if (req.path.startsWith("/api/") || process.env.NODE_ENV === "production") {
+  if (req.path.startsWith("/api/") || isProd) {
     setCorsHeaders(res, req);
   }
   if (req.path.startsWith("/api/")) {
@@ -53,17 +91,21 @@ app.use((req, res, next) => {
   next();
 });
 
-// Request ID tracking for distributed observability
+// Fix 9: Validate incoming x-request-id (max 64 chars, [A-Za-z0-9_-]) and fall back to crypto.randomUUID()
 app.use((req, res, next) => {
-  const reqId = req.headers["x-request-id"] || `req_${Math.random().toString(36).substring(2, 10)}_${Date.now().toString(36)}`;
+  const reqId = resolveSafeRequestId(req.headers["x-request-id"]);
   (req as any).id = reqId;
-  res.setHeader("X-Request-Id", reqId as string);
+  res.setHeader("X-Request-Id", reqId);
   next();
 });
 
-// Body parser
-app.use(express.json({ limit: "25mb" }));
-app.use(express.urlencoded({ extended: true, limit: "25mb" }));
+// Fix 9: Allow a larger JSON payload only on receipt upload routes; keep 100kb default everywhere else
+app.use(
+  ["/api/receipts", "/api/trips/:tripId/expenses", "/api/trips/:tripId/expenses/:itemId"],
+  express.json({ limit: "10mb" })
+);
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 
 interface AuthRequest extends Request {
   userId?: string;
@@ -105,22 +147,18 @@ app.all("/api/health/run-check", (req, res) => healthHandler(req, res));
 app.all("/api/db/status", (req, res) => dbStatusHandler(req, res));
 app.all("/api/cron/daily-check", (req, res) => cronDailyCheckHandler(req, res));
 
-// Auth endpoints (delegated to hardened /api/auth handlers with Postgres-backed rate limiting & HttpOnly cookies)
+// Auth endpoints (Fix 8: /api/auth/update-password uses its own dedicated handler requiring current password)
 app.all("/api/auth/login", (req, res) => loginHandler(req, res));
 app.all("/api/auth/logout", (req, res) => loginHandler(req, res));
 app.all("/api/auth/signup", (req, res) => signupHandler(req, res));
-app.all("/api/auth/update-password", (req, res) => loginHandler(req, res));
+app.all("/api/auth/update-password", (req, res) => updatePasswordHandler(req, res));
 app.all("/api/auth/revoke-all-sessions", (req, res) => loginHandler(req, res));
 
-// User Trips & Trip CRUD / Invite endpoints (delegated to hardened /api handlers)
+// User Trips & Trip CRUD / Invite endpoints
+// Fix 4: Consolidated invite lookup & join pair; authMiddleware enforced unconditionally on /api/trips/invite/join
 app.all("/api/user-trips", (req, res) => userTripsHandler(req, res));
 app.all("/api/trips/invite/lookup", (req, res) => tripHandler(req, res));
-app.all("/api/trips/invite/join", (req, res) => tripHandler(req, res));
-app.all("/api/trips/invite/:code", (req, res) => {
-  (req as any).query = { ...(req.query || {}), action: "invite-lookup", code: req.params.code };
-  return tripHandler(req, res);
-});
-app.all("/api/trips/join", (req, res) => tripHandler(req, res));
+app.all("/api/trips/invite/join", authMiddleware, (req, res) => tripHandler(req, res));
 app.all("/api/trips/link-members", (req, res) => tripHandler(req, res));
 app.all("/api/trips", (req, res) => tripHandler(req, res));
 app.all("/api/trips/:tripId/:resource/:itemId", (req, res) => tripHandler(req, res));
@@ -193,7 +231,7 @@ function scheduleDailyNightCheck() {
 }
 
 async function setupServer() {
-  if (process.env.NODE_ENV !== "production") {
+  if (!isProd) {
     try {
       const { patchViteClient } = await import("./scripts/patch-vite-client.js");
       patchViteClient();
@@ -279,6 +317,20 @@ async function setupServer() {
   app.use((err: any, req: Request, res: Response, next: NextFunction) => {
     console.error(`[Error] Request ${(req as any).id || "unknown"}:`, err?.message || err);
     if (res.headersSent) return next(err);
+    if (err?.status === 413 || err?.type === "entity.too.large") {
+      return res.status(413).json({
+        success: false,
+        error: "Request payload too large.",
+        requestId: (req as any).id || undefined,
+      });
+    }
+    if (err?.status === 400 && err?.type === "entity.parse.failed") {
+      return res.status(400).json({
+        success: false,
+        error: "Malformed JSON request body.",
+        requestId: (req as any).id || undefined,
+      });
+    }
     return res.status(500).json({
       success: false,
       error: "An unexpected internal server error occurred.",
@@ -293,7 +345,7 @@ async function setupServer() {
   });
 }
 
-if (!process.env.VERCEL) {
+if (!process.env.VERCEL && !process.env.VITEST) {
   setupServer().catch((err) => {
     console.error("Failed to start server:", err);
   });

@@ -1,5 +1,8 @@
+import crypto from "crypto";
+import { z } from "zod";
 import {
-  pool,
+  getDbPool,
+  isLocalStoreAllowed,
   verifyAuthRequest,
   verifyCsrfRequest,
   checkTripAuthorization,
@@ -11,6 +14,8 @@ import {
   saveLocalStore,
   generateSecureInviteCode,
   getDefaultInviteExpiryIso,
+  normalizeInviteCode,
+  normalizePhoneLast10,
   linkUserToTripMembersInDb,
   checkRateLimit,
   sendRateLimitExceeded,
@@ -22,7 +27,6 @@ import {
   splitMethodSchema,
   currencySchema,
 } from "../_shared.js";
-import { z } from "zod";
 
 const tripStatusAllowlist = new Set(["ACTIVE", "SETTLED", "ARCHIVED", "COMPLETED", "PLANNING", "active", "settled", "archived"]);
 const memberRoleAllowlist = new Set(["owner", "admin", "member", "participant", "editor", "viewer"]);
@@ -116,47 +120,61 @@ function validateMemberPayload(member: any): string | null {
   return null;
 }
 
-function normalizeInviteCodeInput(rawInput: any): string {
-  let raw = String(rawInput || "").trim();
-  if (raw.includes("code=")) {
-    const match = raw.match(/code=([^&?#]+)/);
-    if (match && match[1]) raw = decodeURIComponent(match[1]);
-  } else if (raw.startsWith("#join?")) {
-    raw = raw.replace("#join?", "");
+// Fix 5: Safe URI decoding wrapper — returns null on malformed URI sequences so handler returns 400
+function safeDecodeUriComponent(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
   }
-  return raw.trim().toUpperCase();
 }
 
-function normalizePhoneDigits(phone?: string | null): string {
-  if (!phone) return "";
-  const digits = String(phone).replace(/\D/g, "");
-  if (digits.length > 10 && digits.startsWith("91")) return digits.slice(2);
-  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
-  return digits;
+// Extract raw query parameter value from req.url so malformed percent-encoding (e.g. code=%E0%A4%A) is caught cleanly
+function extractRawQueryParam(url: string, paramName: string): string | undefined {
+  const qIdx = url.indexOf("?");
+  if (qIdx < 0) return undefined;
+  const queryStr = url.slice(qIdx + 1);
+  for (const part of queryStr.split("&")) {
+    const eqIdx = part.indexOf("=");
+    if (eqIdx < 0) continue;
+    const key = part.slice(0, eqIdx);
+    if (key === paramName) {
+      return part.slice(eqIdx + 1);
+    }
+  }
+  return undefined;
 }
 
-function phonesMatch(a?: string | null, b?: string | null): boolean {
-  const cleanA = normalizePhoneDigits(a);
-  const cleanB = normalizePhoneDigits(b);
-  if (cleanA.length < 7 || cleanB.length < 7) return false;
-  if (cleanA === cleanB) return true;
-  if (cleanA.length >= 10 && cleanB.length >= 10) {
-    return cleanA.slice(-10) === cleanB.slice(-10);
+// Fix 9: Store real ISO timestamps for activities, never "Just now"
+function resolveActivityTimestamp(rawTs?: string | null): string {
+  if (rawTs && typeof rawTs === "string") {
+    const trimmed = rawTs.trim();
+    if (trimmed && trimmed.toLowerCase() !== "just now") {
+      const parsed = Date.parse(trimmed);
+      if (!Number.isNaN(parsed)) {
+        return new Date(parsed).toISOString();
+      }
+    }
   }
-  return false;
+  return new Date().toISOString();
+}
+
+function phonesMatchExactLast10(a?: string | null, b?: string | null): boolean {
+  const normA = normalizePhoneLast10(a);
+  const normB = normalizePhoneLast10(b);
+  return Boolean(normA && normB && normA === normB);
 }
 
 function emailsMatch(a?: string | null, b?: string | null): boolean {
   if (!a || !b) return false;
   const cleanA = String(a).trim().toLowerCase();
   const cleanB = String(b).trim().toLowerCase();
-  if (!cleanA || !cleanB) return false;
-  return cleanA === cleanB;
+  return Boolean(cleanA && cleanB && cleanA === cleanB);
 }
 
-async function insertActivityInDb(tripId: string, act: any, fallbackUserId: string) {
-  if (!pool || !act || !act.id) return;
-  await pool.query(
+async function insertActivityInDb(dbPool: any, tripId: string, act: any, fallbackUserId: string) {
+  if (!dbPool || !act || !act.id) return;
+  await dbPool.query(
     `INSERT INTO public.activities (
       id, trip_id, ts, user_name, action, detail, actor_id, created_at
     ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
@@ -170,23 +188,23 @@ async function insertActivityInDb(tripId: string, act: any, fallbackUserId: stri
     [
       act.id,
       tripId,
-      act.ts || "Just now",
+      resolveActivityTimestamp(act.ts),
       act.user || act.user_name || "Traveler",
       act.action || "updated trip",
       act.detail || "",
-      act.actorId || act.actor_id || fallbackUserId || null,
+      fallbackUserId || null,
     ]
   );
 }
 
-async function upsertExpenseInDb(tripId: string, expense: any, userId: string) {
-  if (!pool || !expense || !expense.id) return;
+async function upsertExpenseInDb(dbPool: any, tripId: string, expense: any, userId: string) {
+  if (!dbPool || !expense || !expense.id) return;
   const participantsList =
     Array.isArray(expense.participants) && expense.participants.length > 0
       ? expense.participants
       : [expense.paidBy || expense.paid_by || userId || "traveler"];
 
-  await pool.query(
+  await dbPool.query(
     `INSERT INTO public.expenses (
       id, trip_id, title, amount, category, date, paid_by, payers, created_by,
       method, split_type, participants, splits, split_percentages, split_shares,
@@ -238,7 +256,7 @@ async function upsertExpenseInDb(tripId: string, expense: any, userId: string) {
       JSON.stringify(expense.splitPercentages || expense.split_percentages || null),
       JSON.stringify(expense.splitShares || expense.split_shares || null),
       JSON.stringify(Array.isArray(expense.items) ? expense.items : null),
-      JSON.stringify(Array.isArray(expense.auditLogs || expense.audit_logs) ? (expense.auditLogs || expense.audit_logs) : []),
+      JSON.stringify(Array.isArray(expense.auditLogs || expense.audit_logs) ? expense.auditLogs || expense.audit_logs : []),
       expense.notes || "",
       sanitizeReceiptUrl(expense.receiptUrl || expense.receipt_url),
       (expense.originalAmount ?? expense.original_amount) != null
@@ -253,10 +271,10 @@ async function upsertExpenseInDb(tripId: string, expense: any, userId: string) {
   );
 }
 
-async function upsertPaymentInDb(tripId: string, payment: any) {
-  if (!pool || !payment || !payment.id) return;
+async function upsertPaymentInDb(dbPool: any, tripId: string, payment: any) {
+  if (!dbPool || !payment || !payment.id) return;
   if (payment.status && (payment.amount == null || (!payment.from && !payment.from_member_id && !payment.fromUserId))) {
-    await pool.query(
+    await dbPool.query(
       `UPDATE public.payments
        SET status = $1,
            confirmed_by = COALESCE($2, confirmed_by),
@@ -268,7 +286,7 @@ async function upsertPaymentInDb(tripId: string, payment: any) {
       [payment.status, payment.confirmedBy || payment.confirmed_by || null, payment.cancelledBy || payment.cancelled_by || null, payment.id, tripId]
     );
   } else {
-    await pool.query(
+    await dbPool.query(
       `INSERT INTO public.payments (
         id, trip_id, from_member_id, to_member_id, from_user_id, to_user_id,
         amount, status, method, note, original_amount, original_currency, exchange_rate,
@@ -311,10 +329,66 @@ async function upsertPaymentInDb(tripId: string, payment: any) {
         payment.confirmedAt || payment.confirmed_at || (payment.confirmedBy ? new Date().toISOString() : null),
         payment.cancelledBy || payment.cancelled_by || null,
         payment.cancelledAt || payment.cancelled_at || (payment.cancelledBy ? new Date().toISOString() : null),
-        JSON.stringify(Array.isArray(payment.auditLogs || payment.audit_logs) ? (payment.auditLogs || payment.audit_logs) : []),
+        JSON.stringify(Array.isArray(payment.auditLogs || payment.audit_logs) ? payment.auditLogs || payment.audit_logs : []),
       ]
     );
   }
+}
+
+async function checkExpenseOwnership(
+  dbPool: any,
+  tripId: string,
+  expenseId: string,
+  userId: string
+): Promise<{ exists: boolean; isOwner: boolean; dbError?: boolean }> {
+  if (dbPool) {
+    try {
+      const existingExpRes = await dbPool.query(
+        `SELECT e.created_by, e.paid_by,
+                EXISTS (
+                  SELECT 1 FROM public.trip_members tm
+                  WHERE tm.trip_id = e.trip_id
+                    AND (tm.user_id = $2 OR tm.id = $2)
+                    AND (tm.id = e.paid_by OR tm.id = e.created_by)
+                ) AS is_member_owner
+         FROM public.expenses e
+         WHERE e.id = $1 AND e.trip_id = $3
+         LIMIT 1;`,
+        [expenseId, userId, tripId]
+      );
+      if (existingExpRes.rows.length === 0) {
+        return { exists: false, isOwner: true };
+      }
+      const row = existingExpRes.rows[0];
+      const isOwner = row.created_by === userId || row.paid_by === userId || Boolean(row.is_member_owner);
+      return { exists: true, isOwner };
+    } catch {
+      return { exists: true, isOwner: false, dbError: true };
+    }
+  }
+
+  if (!isLocalStoreAllowed()) {
+    return { exists: true, isOwner: false, dbError: true };
+  }
+
+  const store = getLocalStore();
+  const existingExp = store.expenses.find((e: any) => e.id === expenseId && e.trip_id === tripId);
+  if (!existingExp) {
+    return { exists: false, isOwner: true };
+  }
+  const userMemberIds = new Set(
+    store.trip_members
+      .filter((m: any) => m.trip_id === tripId && (m.user_id === userId || m.id === userId))
+      .map((m: any) => m.id)
+  );
+  const createdBy = existingExp.created_by ?? existingExp.createdBy ?? "";
+  const paidBy = existingExp.paid_by ?? existingExp.paidBy ?? "";
+  const isOwner =
+    createdBy === userId ||
+    paidBy === userId ||
+    (Boolean(createdBy) && userMemberIds.has(createdBy)) ||
+    (Boolean(paidBy) && userMemberIds.has(paidBy));
+  return { exists: true, isOwner };
 }
 
 export default async function handler(req: any, res: any) {
@@ -324,12 +398,13 @@ export default async function handler(req: any, res: any) {
     return res.end();
   }
 
+  const dbPool = getDbPool();
   const url = String(req.url || "");
   const pathname = url.split("?")[0];
   const body = parseBody(req);
   const queryAction = String(req.query?.action || body?.action || "").trim();
 
-  // Extract tripId, resource, and itemId from either query params or REST path /api/trips/:tripId/:resource/:itemId
+  // Extract tripId, resource, and itemId safely with try/catch around decodeURIComponent (Fix 5)
   let tripIdParam = String(req.query?.tripId || req.params?.tripId || "").trim();
   let resourceParam = String(req.query?.resource || req.params?.resource || "").trim().toLowerCase();
   let itemIdParam = String(req.query?.itemId || req.params?.itemId || "").trim();
@@ -338,26 +413,38 @@ export default async function handler(req: any, res: any) {
     /^\/api\/trips\/([^/?#]+)\/(expenses|payments|trip_members|members|activities|invite)(?:\/([^/?#]+))?\/?$/i
   );
   if (subResourceMatch) {
-    tripIdParam = decodeURIComponent(subResourceMatch[1]);
+    const decodedTripId = safeDecodeUriComponent(subResourceMatch[1]);
+    if (decodedTripId === null) {
+      return sendJson(res, 400, { success: false, error: "Malformed URI encoding in tripId" });
+    }
+    tripIdParam = decodedTripId;
     resourceParam = subResourceMatch[2].toLowerCase();
     if (subResourceMatch[3]) {
-      itemIdParam = decodeURIComponent(subResourceMatch[3]);
+      const decodedItemId = safeDecodeUriComponent(subResourceMatch[3]);
+      if (decodedItemId === null) {
+        return sendJson(res, 400, { success: false, error: "Malformed URI encoding in itemId" });
+      }
+      itemIdParam = decodedItemId;
     }
   } else if (!tripIdParam) {
     const tripMatch = pathname.match(/^\/api\/trips\/([^/?#]+)\/?$/i);
     if (tripMatch && tripMatch[1] !== "[tripId]") {
-      tripIdParam = decodeURIComponent(tripMatch[1]);
+      const decodedTripId = safeDecodeUriComponent(tripMatch[1]);
+      if (decodedTripId === null) {
+        return sendJson(res, 400, { success: false, error: "Malformed URI encoding in tripId" });
+      }
+      tripIdParam = decodedTripId;
     }
   }
 
   const clientIp = getClientIp(req);
 
-  // 1. Handle Invite Lookup (/api/trips/invite/lookup or /api/trips/invite/:code) - Unauthenticated
+  // 1. Consolidated Invite Lookup: GET/POST /api/trips/invite/lookup (Fix 4 & Fix 5)
   if (
     queryAction === "invite-lookup" ||
     tripIdParam === "invite-lookup" ||
-    pathname.includes("/api/trips/invite/lookup") ||
-    (req.method === "GET" && pathname.includes("/api/trips/invite/"))
+    pathname === "/api/trips/invite/lookup" ||
+    pathname === "/api/trips/invite/lookup/"
   ) {
     if (req.method !== "GET" && req.method !== "POST") {
       return sendJson(res, 405, { success: false, error: "Method Not Allowed" });
@@ -369,18 +456,14 @@ export default async function handler(req: any, res: any) {
       }
     }
 
-    const lookupRate = await checkRateLimit(`invite_lookup_ip_${clientIp}`, 15, 5 * 60 * 1000);
-    if (!lookupRate.allowed) {
-      logSecurityEvent("RATE_LIMIT_EXCEEDED", { scope: "invite-lookup", ip: clientIp });
-      return sendRateLimitExceeded(
-        res,
-        lookupRate.retryAfterSec,
-        "Too many invite code lookups. Please try again later."
-      );
+    const rawUrlCode = extractRawQueryParam(url, "code");
+    const rawCode = body?.inviteCode ?? body?.code ?? (rawUrlCode !== undefined ? rawUrlCode : req.query?.code) ?? "";
+    const normalized = normalizeInviteCode(rawCode);
+    if ("error" in normalized) {
+      return sendJson(res, 400, { success: false, error: normalized.error });
     }
+    const clean = normalized.code;
 
-    const rawCode = body?.inviteCode || req.query?.code || (tripIdParam !== "invite-lookup" ? tripIdParam : "");
-    const clean = normalizeInviteCodeInput(rawCode);
     if (!clean) {
       return sendJson(res, 400, { success: false, error: "Please enter an invite code." });
     }
@@ -388,62 +471,76 @@ export default async function handler(req: any, res: any) {
       return sendJson(res, 400, { success: false, error: "Invalid invite code format." });
     }
 
-    if (pool) {
+    // Fix 5: Per-IP AND per-code rate limiting on invite lookup
+    const ipRate = await checkRateLimit(`invite_lookup_ip_${clientIp}`, 15, 5 * 60 * 1000);
+    if (!ipRate.allowed) {
+      logSecurityEvent("RATE_LIMIT_EXCEEDED", { scope: "invite-lookup-ip", ip: clientIp });
+      return sendRateLimitExceeded(
+        res,
+        ipRate.retryAfterSec,
+        "Too many invite code lookups. Please try again later."
+      );
+    }
+    const codeRate = await checkRateLimit(`invite_lookup_code_${clean}`, 20, 5 * 60 * 1000);
+    if (!codeRate.allowed) {
+      logSecurityEvent("RATE_LIMIT_EXCEEDED", { scope: "invite-lookup-code", ip: clientIp });
+      return sendRateLimitExceeded(
+        res,
+        codeRate.retryAfterSec,
+        "Too many lookup attempts for this invite code. Please try again later."
+      );
+    }
+
+    if (dbPool) {
       try {
-        const tripRes = await pool.query(
+        // Fix 5: Exact normalized equality only (no 'TRIP-' || or REPLACE() variants)
+        const tripRes = await dbPool.query(
           `SELECT id, title, invite_expires_at,
                   (SELECT COUNT(*)::int FROM public.trip_members tm WHERE tm.trip_id = public.trips.id) AS member_count
            FROM public.trips
-           WHERE invite_code IS NOT NULL AND TRIM(invite_code) <> '' AND (
-             UPPER(TRIM(invite_code)) = $1
-             OR UPPER(TRIM(invite_code)) = 'TRIP-' || $1
-             OR UPPER(TRIM(REPLACE(invite_code, 'TRIP-', ''))) = $1
-           )
+           WHERE invite_code IS NOT NULL
+             AND TRIM(invite_code) <> ''
+             AND UPPER(TRIM(invite_code)) = $1
            LIMIT 1;`,
           [clean]
         );
         const trip = tripRes.rows[0];
-        if (trip) {
-          if (trip.invite_expires_at && new Date(trip.invite_expires_at) < new Date()) {
-            return sendJson(res, 410, {
-              success: false,
-              error: "This invite code has expired. Please ask the trip organizer for a new one.",
-            });
-          }
-
-          return sendJson(res, 200, {
-            success: true,
-            trip: {
-              title: trip.title || "Untitled Trip",
-              name: trip.title || "Untitled Trip",
-              memberCount: Number(trip.member_count || 0),
-            },
-          });
-        }
-        if (process.env.NODE_ENV === "production") {
+        if (!trip) {
           return sendJson(res, 404, {
             success: false,
             error: `Invite code '${clean}' is invalid or expired. Please check with your trip organizer.`,
           });
         }
-      } catch {
-        if (process.env.NODE_ENV === "production") {
-          return sendJson(res, 503, { success: false, error: "Database unavailable" });
+
+        if (trip.invite_expires_at && new Date(trip.invite_expires_at) < new Date()) {
+          return sendJson(res, 410, {
+            success: false,
+            error: "This invite code has expired. Please ask the trip organizer for a new one.",
+          });
         }
+
+        return sendJson(res, 200, {
+          success: true,
+          trip: {
+            title: trip.title || "Untitled Trip",
+            name: trip.title || "Untitled Trip",
+            memberCount: Number(trip.member_count || 0),
+          },
+        });
+      } catch {
+        // Fix 3: Never fall back silently from Postgres to local store
+        return sendJson(res, 503, { success: false, error: "Database unavailable" });
       }
-    } else if (process.env.NODE_ENV === "production") {
+    }
+
+    if (!isLocalStoreAllowed()) {
       return sendJson(res, 503, { success: false, error: "Database unavailable" });
     }
 
     const store = getLocalStore();
     const trip = store.trips.find((t: any) => {
       const codeVal = (t.inviteCode || t.invite_code || "").trim().toUpperCase();
-      if (!codeVal) return false;
-      return (
-        codeVal === clean ||
-        codeVal === `TRIP-${clean}` ||
-        codeVal.replace("TRIP-", "").trim() === clean
-      );
+      return Boolean(codeVal) && codeVal === clean;
     });
 
     if (trip) {
@@ -471,65 +568,37 @@ export default async function handler(req: any, res: any) {
     });
   }
 
-  // 2. Handle Invite Join (/api/trips/invite/join or /api/trips/join)
+  // 2. Consolidated Invite Join: POST /api/trips/invite/join (Fix 4 & Fix 5)
   if (
     queryAction === "invite-join" ||
     tripIdParam === "invite-join" ||
-    pathname.includes("/api/trips/invite/join") ||
-    pathname.includes("/api/trips/join")
+    pathname === "/api/trips/invite/join" ||
+    pathname === "/api/trips/invite/join/"
   ) {
     if (req.method !== "POST") {
       return sendJson(res, 405, { success: false, error: "Method Not Allowed" });
     }
-    const csrf = verifyCsrfRequest(req);
-    if (!csrf.valid) {
-      return sendJson(res, 403, { success: false, error: csrf.error || "CSRF validation failed" });
+
+    // Fix 4: Unconditionally require verified authentication; derive userId solely from session (no optional-Bearer or NODE_ENV bypass)
+    const authResult = await verifyAuthRequest(req);
+    if (!authResult.authorized || !authResult.userId) {
+      return sendJson(res, authResult.statusCode || 401, {
+        success: false,
+        error: authResult.error || "Authentication token required to join a trip.",
+      });
     }
 
-    const joinRate = await checkRateLimit(`invite_join_ip_${clientIp}`, 10, 5 * 60 * 1000);
-    if (!joinRate.allowed) {
-      logSecurityEvent("RATE_LIMIT_EXCEEDED", { scope: "invite-join", ip: clientIp });
-      return sendRateLimitExceeded(
-        res,
-        joinRate.retryAfterSec,
-        "Too many invite join attempts. Please try again later."
-      );
+    const userId = authResult.userId;
+    if (!safeIdSchema.safeParse(userId).success) {
+      return sendJson(res, 401, { success: false, error: "Invalid authenticated user identifier." });
     }
 
-    const { inviteCode, code, user } = body || {};
-    const clean = normalizeInviteCodeInput(inviteCode || code);
-
-    const authHeader = String(req.headers?.authorization || req.headers?.Authorization || "");
-    const cookieHeader = String(req.headers?.cookie || req.headers?.Cookie || "");
-    let userId = "";
-    if (cookieHeader || authHeader.startsWith("Bearer ")) {
-      const authResult = await verifyAuthRequest(req);
-      if (!authResult.authorized || !authResult.userId) {
-        return sendJson(res, authResult.statusCode || 401, {
-          success: false,
-          error: authResult.error || "Invalid or expired token",
-        });
-      }
-      if (user?.id && authResult.userId !== user.id) {
-        logSecurityEvent("PERMISSION_DENIED", {
-          scope: "invite-join-impersonation",
-          userId: authResult.userId,
-          targetUserId: user.id,
-          ip: clientIp,
-        });
-        return sendJson(res, 403, { success: false, error: "Cannot join trip as another user" });
-      }
-      userId = authResult.userId;
-    } else if (process.env.NODE_ENV === "production") {
-      return sendJson(res, 401, { success: false, error: "Authentication token required to join a trip." });
-    } else {
-      userId = user?.id || user?.userId || "";
+    const rawCode = body?.inviteCode ?? body?.code ?? "";
+    const normalized = normalizeInviteCode(rawCode);
+    if ("error" in normalized) {
+      return sendJson(res, 400, { success: false, error: normalized.error });
     }
-
-    let userName = String(user?.name || "Traveler").trim().slice(0, 100);
-    let userEmail = String(user?.email || "").trim().toLowerCase().slice(0, 160);
-    let userPhone = String(user?.phone || "").trim().slice(0, 30);
-    const userAvatar = String(user?.avatarColor || "#0F6B65").slice(0, 64);
+    const clean = normalized.code;
 
     if (!clean) {
       return sendJson(res, 400, { success: false, error: "Invite code is required." });
@@ -537,72 +606,117 @@ export default async function handler(req: any, res: any) {
     if (!inviteCodeSchema.safeParse(clean).success) {
       return sendJson(res, 400, { success: false, error: "Invalid invite code format." });
     }
-    if (!userId || !safeIdSchema.safeParse(userId).success) {
-      return sendJson(res, 400, { success: false, error: "Please log in before joining a trip." });
+
+    // Fix 5: Per-IP AND per-code rate limiting on invite join
+    const joinIpRate = await checkRateLimit(`invite_join_ip_${clientIp}`, 10, 5 * 60 * 1000);
+    if (!joinIpRate.allowed) {
+      logSecurityEvent("RATE_LIMIT_EXCEEDED", { scope: "invite-join-ip", ip: clientIp });
+      return sendRateLimitExceeded(
+        res,
+        joinIpRate.retryAfterSec,
+        "Too many invite join attempts. Please try again later."
+      );
+    }
+    const joinCodeRate = await checkRateLimit(`invite_join_code_${clean}`, 20, 5 * 60 * 1000);
+    if (!joinCodeRate.allowed) {
+      logSecurityEvent("RATE_LIMIT_EXCEEDED", { scope: "invite-join-code", ip: clientIp });
+      return sendRateLimitExceeded(
+        res,
+        joinCodeRate.retryAfterSec,
+        "Too many join attempts for this invite code. Please try again later."
+      );
     }
 
-    if (pool) {
+    if (dbPool) {
+      // Fix 4: Wrap member upsert, atomic member_user_ids update, and activity insert in ONE Postgres transaction
+      let client: any = null;
+      let txOpen = false;
       try {
-        // Resolve verified email/phone from public.users so callers cannot spoof another member's email/phone to hijack their slot
-        let verifiedEmail = "";
-        let verifiedPhone = "";
+        client = await dbPool.connect();
+        await client.query("BEGIN");
+        txOpen = true;
+
+        // Take name, email, phone, and verification flags strictly from the DB user row, never from req.body
+        let dbUserRow: any = null;
         try {
-          const authUserRes = await pool.query(
-            "SELECT name, email, phone FROM public.users WHERE id = $1 LIMIT 1;",
+          const authUserRes = await client.query(
+            `SELECT name, email, phone, avatar_color,
+                    COALESCE(email_verified, false) AS email_verified,
+                    COALESCE(phone_verified, false) AS phone_verified
+             FROM public.users
+             WHERE id = $1
+             LIMIT 1;`,
             [userId]
           );
-          if (authUserRes.rows[0]) {
-            verifiedEmail = String(authUserRes.rows[0].email || "").trim().toLowerCase();
-            verifiedPhone = String(authUserRes.rows[0].phone || "").trim();
-            if (authUserRes.rows[0].name) {
-              userName = String(authUserRes.rows[0].name).trim().slice(0, 100);
-            }
-            userEmail = verifiedEmail || userEmail;
-            userPhone = verifiedPhone || userPhone;
+          dbUserRow = authUserRes.rows[0] || null;
+        } catch (qErr: any) {
+          if (qErr?.code === "42703") {
+            // Unmigrated DB without verification columns: treat email/phone as unverified
+            await client.query("ROLLBACK");
+            await client.query("BEGIN");
+            const fallbackUserRes = await client.query(
+              "SELECT name, email, phone, avatar_color FROM public.users WHERE id = $1 LIMIT 1;",
+              [userId]
+            );
+            dbUserRow = fallbackUserRes.rows[0]
+              ? { ...fallbackUserRes.rows[0], email_verified: false, phone_verified: false }
+              : null;
+          } else {
+            throw qErr;
           }
-        } catch {}
+        }
 
-        const tripRes = await pool.query(
+        const userName = String(dbUserRow?.name || "Traveler").trim().slice(0, 100) || "Traveler";
+        const userEmail = String(dbUserRow?.email || "").trim().toLowerCase().slice(0, 160);
+        const userPhone = String(dbUserRow?.phone || "").trim().slice(0, 30);
+        const userAvatar = String(dbUserRow?.avatar_color || "#0F6B65").slice(0, 64);
+        const verifiedEmail = dbUserRow?.email_verified ? userEmail : "";
+        const verifiedPhoneLast10 = dbUserRow?.phone_verified ? normalizePhoneLast10(userPhone) : "";
+
+        // Lock trip row with FOR UPDATE so simultaneous joins serialize cleanly without losing members
+        const tripRes = await client.query(
           `SELECT * FROM public.trips
-           WHERE invite_code IS NOT NULL AND TRIM(invite_code) <> '' AND (
-             UPPER(TRIM(invite_code)) = $1
-             OR UPPER(TRIM(invite_code)) = 'TRIP-' || $1
-             OR UPPER(TRIM(REPLACE(invite_code, 'TRIP-', ''))) = $1
-           )
-           LIMIT 1;`,
+           WHERE invite_code IS NOT NULL
+             AND TRIM(invite_code) <> ''
+             AND UPPER(TRIM(invite_code)) = $1
+           LIMIT 1
+           FOR UPDATE;`,
           [clean]
         );
         const trip = tripRes.rows[0];
-        if (!trip && process.env.NODE_ENV === "production") {
+        if (!trip) {
+          await client.query("ROLLBACK");
+          txOpen = false;
           return sendJson(res, 404, {
             success: false,
             error: `Invite code '${clean}' is invalid or expired. Please check with your trip organizer.`,
           });
         }
-        if (trip) {
+
         if (trip.invite_expires_at && new Date(trip.invite_expires_at) < new Date()) {
+          await client.query("ROLLBACK");
+          txOpen = false;
           return sendJson(res, 410, {
             success: false,
             error: "This invite code has expired. Please ask the trip organizer for a new one.",
           });
         }
 
-        const existingMemberRes = await pool.query(
+        const existingMemberRes = await client.query(
           "SELECT * FROM public.trip_members WHERE trip_id = $1 AND (user_id = $2 OR id = $2) LIMIT 1;",
           [trip.id, userId]
         );
 
-        let memberId = userId;
         let alreadyMember = false;
+        let updatedMemberUserIds: string[] = Array.isArray(trip.member_user_ids) ? trip.member_user_ids : [];
 
         if (existingMemberRes.rows.length > 0) {
           alreadyMember = true;
-          memberId = existingMemberRes.rows[0].id;
         } else {
-          // Only claim unclaimed non-owner/non-admin placeholder rows using server-verified email/phone
+          // Claim unclaimed non-admin placeholder ONLY when authenticated user's verified DB email or phone matches exactly
           let placeholderRes: any = { rows: [] };
-          if (verifiedEmail || verifiedPhone) {
-            placeholderRes = await pool.query(
+          if (verifiedEmail || verifiedPhoneLast10) {
+            placeholderRes = await client.query(
               `SELECT tm.* FROM public.trip_members tm
                WHERE tm.trip_id = $1
                  AND LOWER(COALESCE(tm.role, 'participant')) NOT IN ('owner', 'admin')
@@ -612,18 +726,17 @@ export default async function handler(req: any, res: any) {
                  )
                  AND (
                    ($2 <> '' AND LOWER(TRIM(COALESCE(tm.email, ''))) = $2)
-                   OR ($3 <> '' AND tm.phone IS NOT NULL AND LENGTH(REGEXP_REPLACE($3, '\\D', '', 'g')) >= 10
-                       AND RIGHT(REGEXP_REPLACE(tm.phone, '\\D', '', 'g'), 10) = RIGHT(REGEXP_REPLACE($3, '\\D', '', 'g'), 10))
+                   OR ($3 <> '' AND LENGTH(REGEXP_REPLACE(COALESCE(tm.phone, ''), '\\D', '', 'g')) >= 10
+                       AND RIGHT(REGEXP_REPLACE(COALESCE(tm.phone, ''), '\\D', '', 'g'), 10) = $3)
                  )
                LIMIT 1;`,
-              [trip.id, verifiedEmail, verifiedPhone, userId]
+              [trip.id, verifiedEmail, verifiedPhoneLast10, userId]
             );
           }
 
           if (placeholderRes.rows.length > 0) {
             const ph = placeholderRes.rows[0];
-            memberId = ph.id;
-            await pool.query(
+            await client.query(
               `UPDATE public.trip_members
                SET user_id = $1,
                    name = COALESCE(NULLIF(name, 'Traveler'), $2),
@@ -632,10 +745,10 @@ export default async function handler(req: any, res: any) {
                    email = COALESCE(email, $5),
                    status = 'active'
                WHERE id = $6 AND trip_id = $7;`,
-              [userId, userName, userAvatar, verifiedPhone || null, verifiedEmail || null, ph.id, trip.id]
+              [userId, userName, userAvatar, userPhone || null, userEmail || null, ph.id, trip.id]
             );
           } else {
-            await pool.query(
+            await client.query(
               `INSERT INTO public.trip_members (
                 id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
               ) VALUES ($1, $2, $3, $4, 'participant', $5, $6, $7, NOW(), 'active')
@@ -646,32 +759,52 @@ export default async function handler(req: any, res: any) {
                 phone = COALESCE(EXCLUDED.phone, trip_members.phone),
                 email = COALESCE(EXCLUDED.email, trip_members.email)
               WHERE public.trip_members.trip_id = EXCLUDED.trip_id;`,
-              [memberId, trip.id, userId, userName, userAvatar, userPhone || null, userEmail || null]
+              [userId, trip.id, userId, userName, userAvatar, userPhone || null, userEmail || null]
             );
           }
 
-          const currentIds: string[] = Array.isArray(trip.member_user_ids) ? trip.member_user_ids : [];
-          const updatedIds = Array.from(new Set([...currentIds, userId, trip.owner_id].filter(Boolean)));
-          await pool.query("UPDATE public.trips SET member_user_ids = $1, updated_at = NOW() WHERE id = $2;", [
-            JSON.stringify(updatedIds),
-            trip.id,
-          ]);
+          // Atomic SQL JSONB update of member_user_ids (never overwrites concurrent joiners)
+          const updatedTripRes = await client.query(
+            `UPDATE public.trips
+             SET member_user_ids = CASE
+                   WHEN COALESCE(member_user_ids, '[]'::jsonb) @> to_jsonb($1::text)
+                   THEN COALESCE(member_user_ids, '[]'::jsonb)
+                   ELSE COALESCE(member_user_ids, '[]'::jsonb) || to_jsonb($1::text)
+                 END,
+                 updated_at = NOW()
+             WHERE id = $2
+             RETURNING member_user_ids;`,
+            [userId, trip.id]
+          );
+          if (Array.isArray(updatedTripRes.rows[0]?.member_user_ids)) {
+            updatedMemberUserIds = updatedTripRes.rows[0].member_user_ids;
+          }
 
-          await pool.query(
+          await client.query(
             `INSERT INTO public.activities (id, trip_id, ts, user_name, action, detail, actor_id, created_at)
-             VALUES ($1, $2, 'Just now', $3, 'joined', $4, $5, NOW());`,
-            [`act_${Date.now()}`, trip.id, userName, `${userName} joined the trip via invite code`, userId]
+             VALUES ($1, $2, $3, $4, 'joined', $5, $6, NOW());`,
+            [
+              `act_${crypto.randomUUID()}`,
+              trip.id,
+              new Date().toISOString(),
+              userName,
+              `${userName} joined the trip via invite code`,
+              userId,
+            ]
           );
         }
 
+        await client.query("COMMIT");
+        txOpen = false;
+
         const [membersRes, expensesRes, paymentsRes, activitiesRes] = await Promise.all([
-          pool.query("SELECT * FROM public.trip_members WHERE trip_id = $1 ORDER BY joined_at ASC;", [trip.id]),
-          pool.query(
+          dbPool.query("SELECT * FROM public.trip_members WHERE trip_id = $1 ORDER BY joined_at ASC;", [trip.id]),
+          dbPool.query(
             "SELECT * FROM public.expenses WHERE trip_id = $1 AND COALESCE(deleted, false) = false ORDER BY created_at DESC;",
             [trip.id]
           ),
-          pool.query("SELECT * FROM public.payments WHERE trip_id = $1 ORDER BY created_at DESC;", [trip.id]),
-          pool.query("SELECT * FROM public.activities WHERE trip_id = $1 ORDER BY created_at DESC LIMIT 50;", [trip.id]),
+          dbPool.query("SELECT * FROM public.payments WHERE trip_id = $1 ORDER BY created_at DESC;", [trip.id]),
+          dbPool.query("SELECT * FROM public.activities WHERE trip_id = $1 ORDER BY created_at DESC LIMIT 50;", [trip.id]),
         ]);
 
         return sendJson(res, 200, {
@@ -691,7 +824,7 @@ export default async function handler(req: any, res: any) {
             ownerName: trip.owner_name,
             inviteCode: trip.invite_code,
             inviteExpiresAt: trip.invite_expires_at,
-            memberUserIds: Array.isArray(trip.member_user_ids) ? trip.member_user_ids : [],
+            memberUserIds: updatedMemberUserIds,
             createdAt: trip.created_at,
             members: membersRes.rows,
             expenses: expensesRes.rows,
@@ -699,26 +832,37 @@ export default async function handler(req: any, res: any) {
             activities: activitiesRes.rows,
           },
         });
-        }
       } catch (err: any) {
-        console.warn("PostgreSQL join error in serverless handler:", err?.message || err);
-        if (process.env.NODE_ENV === "production") {
-          return sendJson(res, 503, { success: false, error: "Database unavailable" });
+        if (client && txOpen) {
+          try {
+            await client.query("ROLLBACK");
+          } catch {}
+        }
+        console.warn("PostgreSQL join transaction error:", err?.message || err);
+        return sendJson(res, 503, { success: false, error: "Database unavailable" });
+      } finally {
+        if (client && typeof client.release === "function") {
+          client.release();
         }
       }
-    } else if (process.env.NODE_ENV === "production") {
+    }
+
+    if (!isLocalStoreAllowed()) {
       return sendJson(res, 503, { success: false, error: "Database unavailable" });
     }
 
     const store = getLocalStore();
+    const localUser = store.users.find((u) => u.id === userId);
+    const userName = String(localUser?.name || "Traveler").trim().slice(0, 100) || "Traveler";
+    const userEmail = String(localUser?.email || "").trim().toLowerCase().slice(0, 160);
+    const userPhone = String(localUser?.phone || "").trim().slice(0, 30);
+    const userAvatar = String(localUser?.avatar_color || "#0F6B65").slice(0, 64);
+    const verifiedEmail = localUser?.email_verified ? userEmail : "";
+    const verifiedPhoneLast10 = localUser?.phone_verified ? normalizePhoneLast10(userPhone) : "";
+
     const trip = store.trips.find((t: any) => {
       const codeVal = (t.inviteCode || t.invite_code || "").trim().toUpperCase();
-      if (!codeVal) return false;
-      return (
-        codeVal === clean ||
-        codeVal === `TRIP-${clean}` ||
-        codeVal.replace("TRIP-", "").trim() === clean
-      );
+      return Boolean(codeVal) && codeVal === clean;
     });
     if (!trip) {
       return sendJson(res, 404, {
@@ -726,23 +870,67 @@ export default async function handler(req: any, res: any) {
         error: `Invite code '${clean}' is invalid or expired. Please check with your trip organizer.`,
       });
     }
+    const expAt = trip.inviteExpiresAt || trip.invite_expires_at;
+    if (expAt && new Date(expAt) < new Date()) {
+      return sendJson(res, 410, {
+        success: false,
+        error: "This invite code has expired. Please ask the trip organizer for a new one.",
+      });
+    }
+
     const isAlready = store.trip_members.some(
       (m: any) => m.trip_id === trip.id && (m.user_id === userId || m.id === userId)
     );
     if (!isAlready) {
-      store.trip_members.push({
-        id: userId,
-        trip_id: trip.id,
-        user_id: userId,
-        name: userName,
-        role: "participant",
-        avatar_color: userAvatar,
-        phone: userPhone,
-        email: userEmail,
-        joined_at: new Date().toISOString(),
-      });
-      if (!trip.memberUserIds) trip.memberUserIds = [];
+      const placeholder =
+        verifiedEmail || verifiedPhoneLast10
+          ? store.trip_members.find((m: any) => {
+              if (m.trip_id !== trip.id) return false;
+              const r = String(m.role || "participant").toLowerCase();
+              if (r === "owner" || r === "admin") return false;
+              const claimedByOther = store.users.some((u) => u.id === m.user_id && u.id !== userId);
+              if (claimedByOther) return false;
+              const emailMatches = Boolean(verifiedEmail && m.email && emailsMatch(m.email, verifiedEmail));
+              const phoneMatches = Boolean(
+                verifiedPhoneLast10 && m.phone && normalizePhoneLast10(m.phone) === verifiedPhoneLast10
+              );
+              return emailMatches || phoneMatches;
+            })
+          : undefined;
+
+      if (placeholder) {
+        placeholder.user_id = userId;
+        if (!placeholder.name || placeholder.name === "Traveler") placeholder.name = userName;
+        placeholder.status = "active";
+      } else {
+        store.trip_members.push({
+          id: userId,
+          trip_id: trip.id,
+          user_id: userId,
+          name: userName,
+          role: "participant",
+          avatar_color: userAvatar,
+          phone: userPhone,
+          email: userEmail,
+          joined_at: new Date().toISOString(),
+          status: "active",
+        });
+      }
+
+      if (!Array.isArray(trip.memberUserIds)) trip.memberUserIds = [];
       if (!trip.memberUserIds.includes(userId)) trip.memberUserIds.push(userId);
+      if (!Array.isArray(trip.member_user_ids)) trip.member_user_ids = [...trip.memberUserIds];
+      if (!trip.member_user_ids.includes(userId)) trip.member_user_ids.push(userId);
+
+      store.activities.push({
+        id: `act_${crypto.randomUUID()}`,
+        trip_id: trip.id,
+        ts: new Date().toISOString(),
+        user_name: userName,
+        action: "joined",
+        detail: `${userName} joined the trip via invite code`,
+        actor_id: userId,
+      });
       saveLocalStore(store);
     }
 
@@ -753,7 +941,7 @@ export default async function handler(req: any, res: any) {
       trip: {
         ...trip,
         members: store.trip_members.filter((m: any) => m.trip_id === trip.id),
-        expenses: store.expenses.filter((e: any) => e.trip_id === trip.id),
+        expenses: store.expenses.filter((e: any) => e.trip_id === trip.id && !e.deleted),
         payments: store.payments.filter((p: any) => p.trip_id === trip.id),
         activities: store.activities.filter((a: any) => a.trip_id === trip.id),
       },
@@ -771,7 +959,7 @@ export default async function handler(req: any, res: any) {
 
   const userId = authResult.userId;
 
-  if (process.env.NODE_ENV === "production" && !pool) {
+  if (!dbPool && !isLocalStoreAllowed()) {
     return sendJson(res, 503, { success: false, error: "Database unavailable" });
   }
 
@@ -781,110 +969,68 @@ export default async function handler(req: any, res: any) {
     tripIdParam === "link-members" ||
     pathname.includes("/api/trips/link-members")
   ) {
-    // Derive email, phone, and name exclusively from verified server records — never trust client-supplied identifiers
-    let email = String(authResult.email || "").trim().toLowerCase();
-    let phone = "";
-    let name = String(authResult.session?.name || "Traveler").trim();
-
-    if (pool) {
+    if (dbPool) {
       try {
-        const userRes = await pool.query(
-          "SELECT name, email, phone FROM public.users WHERE id = $1 LIMIT 1;",
-          [userId]
-        );
-        if (!userRes.rows[0]) {
-          return sendJson(res, 200, {
-            success: true,
-            linkedTripsCount: 0,
-            linkedMembersCount: 0,
-          });
-        }
-        email = String(userRes.rows[0].email || "").trim().toLowerCase();
-        phone = String(userRes.rows[0].phone || "").trim();
-        name = String(userRes.rows[0].name || name || "Traveler").trim();
-
-        if (!email && !phone) {
-          return sendJson(res, 200, {
-            success: true,
-            linkedTripsCount: 0,
-            linkedMembersCount: 0,
-          });
-        }
-
-        // Only consider placeholder member rows that are NOT already linked to another registered account
-        const allMembersRes = await pool.query(
-          `SELECT tm.* FROM public.trip_members tm
-           WHERE tm.user_id IS DISTINCT FROM $1
-             AND NOT EXISTS (
-               SELECT 1 FROM public.users u
-               WHERE u.id = tm.user_id AND u.id <> $1
-             );`,
-          [userId]
-        );
-        const matchedTripIds = new Set<string>();
-        let linkedMembersCount = 0;
-
-        for (const row of allMembersRes.rows) {
-          const phoneMatches = phone && row.phone && phonesMatch(phone, row.phone);
-          const emailMatches = email && row.email && emailsMatch(email, row.email);
-          if (phoneMatches || emailMatches) {
-            const currentName = (row.name || "").trim();
-            const isPlaceholderName =
-              !currentName ||
-              currentName.toLowerCase() === "member" ||
-              currentName.toLowerCase() === "traveler" ||
-              currentName.toLowerCase() === "guest";
-            const newName = isPlaceholderName && name ? name : row.name;
-
-            await pool.query(
-              `UPDATE public.trip_members
-               SET user_id = $1,
-                   name = $2,
-                   phone = COALESCE(NULLIF(phone, ''), $3),
-                   email = COALESCE(NULLIF(email, ''), $4)
-               WHERE id = $5 AND trip_id = $6;`,
-              [userId, newName, phone || row.phone || "", email || row.email || "", row.id, row.trip_id]
-            );
-            linkedMembersCount++;
-            if (row.trip_id) matchedTripIds.add(row.trip_id);
+        let userRow: any = null;
+        try {
+          const userRes = await dbPool.query(
+            `SELECT name, email, phone,
+                    COALESCE(email_verified, false) AS email_verified,
+                    COALESCE(phone_verified, false) AS phone_verified
+             FROM public.users
+             WHERE id = $1
+             LIMIT 1;`,
+            [userId]
+          );
+          userRow = userRes.rows[0] || null;
+        } catch (qErr: any) {
+          if (qErr?.code === "42703") {
+            return sendJson(res, 200, { success: true, linkedTripsCount: 0, linkedMembersCount: 0 });
           }
+          throw qErr;
         }
 
-        for (const tId of matchedTripIds) {
-          const tripRes = await pool.query("SELECT member_user_ids FROM public.trips WHERE id = $1 LIMIT 1;", [tId]);
-          if (tripRes.rows[0]) {
-            const currentIds: string[] = Array.isArray(tripRes.rows[0].member_user_ids)
-              ? tripRes.rows[0].member_user_ids
-              : [];
-            if (!currentIds.includes(userId)) {
-              const updatedIds = [...currentIds, userId];
-              await pool.query(
-                "UPDATE public.trips SET member_user_ids = $1::jsonb, updated_at = NOW() WHERE id = $2;",
-                [JSON.stringify(updatedIds), tId]
-              );
-            }
-          }
+        if (!userRow) {
+          return sendJson(res, 200, { success: true, linkedTripsCount: 0, linkedMembersCount: 0 });
         }
 
-        await linkUserToTripMembersInDb(pool, userId, email, phone, name);
+        const email = userRow.email_verified ? String(userRow.email || "").trim().toLowerCase() : "";
+        const phone = userRow.phone_verified ? String(userRow.phone || "").trim() : "";
+        const name = String(userRow.name || "Traveler").trim();
+
+        if (!email && !normalizePhoneLast10(phone)) {
+          return sendJson(res, 200, { success: true, linkedTripsCount: 0, linkedMembersCount: 0 });
+        }
+
+        const result = await linkUserToTripMembersInDb(dbPool, userId, email, phone, name, {
+          emailVerified: Boolean(userRow.email_verified),
+          phoneVerified: Boolean(userRow.phone_verified),
+        });
 
         return sendJson(res, 200, {
           success: true,
-          linkedTripsCount: matchedTripIds.size,
-          linkedMembersCount,
+          linkedTripsCount: result.linkedTripsCount,
+          linkedMembersCount: result.linkedMembersCount,
         });
       } catch (err: any) {
         console.warn("Error in /api/trips/link-members:", err?.message || err);
-        if (process.env.NODE_ENV === "production") {
-          return sendJson(res, 503, { success: false, error: "Database unavailable" });
-        }
+        return sendJson(res, 503, { success: false, error: "Database unavailable" });
       }
     }
 
+    const store = getLocalStore();
+    const localUser = store.users.find((u) => u.id === userId);
+    if (!localUser) {
+      return sendJson(res, 200, { success: true, linkedTripsCount: 0, linkedMembersCount: 0 });
+    }
+    const result = await linkUserToTripMembersInDb(null, userId, localUser.email, localUser.phone, localUser.name, {
+      emailVerified: Boolean(localUser.email_verified),
+      phoneVerified: Boolean(localUser.phone_verified),
+    });
     return sendJson(res, 200, {
       success: true,
-      linkedTripsCount: 0,
-      linkedMembersCount: 0,
+      linkedTripsCount: result.linkedTripsCount,
+      linkedMembersCount: result.linkedMembersCount,
     });
   }
 
@@ -917,9 +1063,9 @@ export default async function handler(req: any, res: any) {
     let tripExists = false;
     let existingOwnerId = "";
     let existingMemberUserIds: string[] = [];
-    if (pool) {
+    if (dbPool) {
       try {
-        const existsRes = await pool.query(
+        const existsRes = await dbPool.query(
           "SELECT id, owner_id, member_user_ids FROM public.trips WHERE id = $1 LIMIT 1;",
           [targetTripId]
         );
@@ -931,9 +1077,7 @@ export default async function handler(req: any, res: any) {
             : [];
         }
       } catch {
-        if (process.env.NODE_ENV === "production") {
-          return sendJson(res, 503, { success: false, error: "Database unavailable" });
-        }
+        return sendJson(res, 503, { success: false, error: "Database unavailable" });
       }
     } else {
       const store = getLocalStore();
@@ -960,7 +1104,10 @@ export default async function handler(req: any, res: any) {
         });
       }
     } else {
-      const authCheck = await checkTripAuthorization(targetTripId, userId, pool);
+      const authCheck = await checkTripAuthorization(targetTripId, userId, dbPool);
+      if (authCheck.dbError) {
+        return sendJson(res, 503, { success: false, error: "Database unavailable" });
+      }
       if (!authCheck.canAccess) {
         logSecurityEvent("PERMISSION_DENIED", {
           scope: "update-trip",
@@ -988,72 +1135,88 @@ export default async function handler(req: any, res: any) {
       canManageTripRoles = Boolean(authCheck.isOwner || authCheck.role === "admin" || authCheck.role === "owner");
     }
 
-    const effectiveOwnerId = !tripExists ? userId : existingOwnerId || trip.ownerId || trip.owner_id || userId;
+    const effectiveOwnerId = !tripExists ? userId : existingOwnerId || userId;
     const memberUserIds = Array.from(
       new Set(
         [
           effectiveOwnerId,
           userId,
           ...(canManageTripRoles ? [] : existingMemberUserIds),
-          ...(trip.memberUserIds || trip.member_user_ids || []),
-          ...(trip.members || []).map((m: any) => m.userId || m.user_id || m.id),
+          ...(canManageTripRoles ? trip.memberUserIds || trip.member_user_ids || [] : []),
+          ...(canManageTripRoles ? (trip.members || []).map((m: any) => m.userId || m.user_id || m.id) : []),
         ].filter(Boolean)
       )
     );
 
-    if (pool) {
+    if (dbPool) {
       try {
-        await pool.query(
-          `INSERT INTO public.trips (
-            id, title, location, destination, start_date, end_date, currency, status,
-            owner_id, owner_name, member_user_ids, invite_code, invite_expires_at, created_at, updated_at
-          ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, NOW(), NOW()
-          )
-          ON CONFLICT (id) DO UPDATE SET
-            title = EXCLUDED.title,
-            location = EXCLUDED.location,
-            destination = EXCLUDED.destination,
-            start_date = EXCLUDED.start_date,
-            end_date = EXCLUDED.end_date,
-            currency = EXCLUDED.currency,
-            status = EXCLUDED.status,
-            member_user_ids = EXCLUDED.member_user_ids,
-            invite_expires_at = COALESCE(public.trips.invite_expires_at, EXCLUDED.invite_expires_at),
-            updated_at = NOW();`,
-          [
-            targetTripId,
-            trip.title || trip.name || "Untitled Trip",
-            trip.location || trip.destination || "Destination",
-            trip.destination || trip.location || "Destination",
-            trip.startDate || trip.start_date || new Date().toISOString().split("T")[0],
-            trip.endDate || trip.end_date || new Date().toISOString().split("T")[0],
-            trip.currency || "INR",
-            trip.status || "ACTIVE",
-            effectiveOwnerId,
-            trip.ownerName || trip.owner_name || "Traveler",
-            JSON.stringify(memberUserIds),
-            trip.inviteCode || trip.invite_code || generateSecureInviteCode(),
-            trip.inviteExpiresAt || trip.invite_expires_at || getDefaultInviteExpiryIso(),
-          ]
-        );
+        if (!tripExists) {
+          const insertRes = await dbPool.query(
+            `INSERT INTO public.trips (
+              id, title, location, destination, start_date, end_date, currency, status,
+              owner_id, owner_name, member_user_ids, invite_code, invite_expires_at, created_at, updated_at
+            ) VALUES (
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, NOW(), NOW()
+            )
+            ON CONFLICT (id) DO NOTHING
+            RETURNING id;`,
+            [
+              targetTripId,
+              trip.title || trip.name || "Untitled Trip",
+              trip.location || trip.destination || "Destination",
+              trip.destination || trip.location || "Destination",
+              trip.startDate || trip.start_date || new Date().toISOString().split("T")[0],
+              trip.endDate || trip.end_date || new Date().toISOString().split("T")[0],
+              trip.currency || "INR",
+              trip.status || "ACTIVE",
+              effectiveOwnerId,
+              trip.ownerName || trip.owner_name || "Traveler",
+              JSON.stringify(memberUserIds),
+              trip.inviteCode || trip.invite_code || generateSecureInviteCode(),
+              trip.inviteExpiresAt || trip.invite_expires_at || getDefaultInviteExpiryIso(),
+            ]
+          );
+          if (insertRes.rows.length === 0) {
+            return sendJson(res, 409, { success: false, error: "Trip already exists." });
+          }
+        } else if (canManageTripRoles) {
+          await dbPool.query(
+            `UPDATE public.trips
+             SET title = $1,
+                 location = $2,
+                 destination = $3,
+                 start_date = $4,
+                 end_date = $5,
+                 currency = $6,
+                 status = $7,
+                 member_user_ids = $8::jsonb,
+                 updated_at = NOW()
+             WHERE id = $9;`,
+            [
+              trip.title || trip.name || "Untitled Trip",
+              trip.location || trip.destination || "Destination",
+              trip.destination || trip.location || "Destination",
+              trip.startDate || trip.start_date || new Date().toISOString().split("T")[0],
+              trip.endDate || trip.end_date || new Date().toISOString().split("T")[0],
+              trip.currency || "INR",
+              trip.status || "ACTIVE",
+              JSON.stringify(memberUserIds),
+              targetTripId,
+            ]
+          );
+        }
 
-        if (Array.isArray(trip.members)) {
+        if (canManageTripRoles && Array.isArray(trip.members)) {
           for (const member of trip.members) {
             if (!member) continue;
-            const memId = member.id || member.userId || member.user_id || `m_${Date.now()}`;
-            const reqRole = String(member.role || "participant").toLowerCase();
-            const safeRole =
-              !canManageTripRoles && (reqRole === "owner" || reqRole === "admin")
-                ? "participant"
-                : member.role || "participant";
-            await pool.query(
+            const memId = member.id || member.userId || member.user_id || `m_${crypto.randomUUID()}`;
+            await dbPool.query(
               `INSERT INTO public.trip_members (
                 id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
               ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)
               ON CONFLICT (id) DO UPDATE SET
                 name = EXCLUDED.name,
-                role = CASE WHEN $10::boolean THEN EXCLUDED.role ELSE public.trip_members.role END,
+                role = EXCLUDED.role,
                 avatar_color = EXCLUDED.avatar_color,
                 phone = EXCLUDED.phone,
                 email = EXCLUDED.email,
@@ -1064,12 +1227,11 @@ export default async function handler(req: any, res: any) {
                 targetTripId,
                 member.userId || member.user_id || memId,
                 member.name || "Member",
-                safeRole,
+                member.role || "participant",
                 member.avatarColor || member.avatar_color || "#0F6B65",
                 member.phone || "",
                 member.email || "",
                 member.status || "active",
-                canManageTripRoles,
               ]
             );
           }
@@ -1079,63 +1241,90 @@ export default async function handler(req: any, res: any) {
           for (const exp of trip.expenses) {
             if (!exp || !exp.id) continue;
             if (!canManageTripRoles) {
-              const existingExpRes = await pool.query(
-                `SELECT e.created_by, e.paid_by,
-                        EXISTS (
-                          SELECT 1 FROM public.trip_members tm
-                          WHERE tm.trip_id = e.trip_id
-                            AND (tm.user_id = $2 OR tm.id = $2)
-                            AND (tm.id = e.paid_by OR tm.id = e.created_by)
-                        ) AS is_member_owner
-                 FROM public.expenses e
-                 WHERE e.id = $1 AND e.trip_id = $3
-                 LIMIT 1;`,
-                [exp.id, userId, targetTripId]
-              );
-              if (existingExpRes.rows.length > 0) {
-                const row = existingExpRes.rows[0];
-                const isExpenseOwner =
-                  row.created_by === userId || row.paid_by === userId || Boolean(row.is_member_owner);
-                if (!isExpenseOwner) continue;
+              const ownership = await checkExpenseOwnership(dbPool, targetTripId, exp.id, userId);
+              if (ownership.dbError) {
+                return sendJson(res, 503, { success: false, error: "Database unavailable" });
               }
+              if (ownership.exists && !ownership.isOwner) continue;
             }
-            await upsertExpenseInDb(targetTripId, exp, exp.createdBy || exp.created_by || userId);
+            await upsertExpenseInDb(dbPool, targetTripId, exp, userId);
           }
         }
 
         if (Array.isArray(trip.payments)) {
           for (const pay of trip.payments) {
             if (!pay || !pay.id) continue;
-            await upsertPaymentInDb(targetTripId, pay);
+            await upsertPaymentInDb(dbPool, targetTripId, pay);
           }
         }
 
         if (Array.isArray(trip.activities)) {
           for (const act of trip.activities) {
             if (!act || !act.id) continue;
-            await insertActivityInDb(targetTripId, act, userId);
+            await insertActivityInDb(dbPool, targetTripId, act, userId);
           }
         }
 
         return sendJson(res, 200, { success: true, tripId: targetTripId });
       } catch {
-        if (process.env.NODE_ENV === "production") {
-          return sendJson(res, 503, { success: false, error: "Database unavailable" });
-        }
+        return sendJson(res, 503, { success: false, error: "Database unavailable" });
       }
     }
 
     const store = getLocalStore();
     const idx = store.trips.findIndex((t: any) => t.id === targetTripId);
-    const localTripRecord = {
-      ...trip,
-      id: targetTripId,
-      owner_id: effectiveOwnerId,
-      ownerId: effectiveOwnerId,
-      memberUserIds,
-    };
-    if (idx >= 0) store.trips[idx] = { ...store.trips[idx], ...localTripRecord };
-    else store.trips.push(localTripRecord);
+    if (idx < 0) {
+      const localTripRecord = {
+        ...trip,
+        id: targetTripId,
+        owner_id: effectiveOwnerId,
+        ownerId: effectiveOwnerId,
+        memberUserIds,
+        member_user_ids: memberUserIds,
+        inviteCode: trip.inviteCode || trip.invite_code || generateSecureInviteCode(),
+        invite_code: trip.inviteCode || trip.invite_code || generateSecureInviteCode(),
+        inviteExpiresAt: trip.inviteExpiresAt || trip.invite_expires_at || getDefaultInviteExpiryIso(),
+        invite_expires_at: trip.inviteExpiresAt || trip.invite_expires_at || getDefaultInviteExpiryIso(),
+      };
+      store.trips.push(localTripRecord);
+    } else if (canManageTripRoles) {
+      store.trips[idx] = {
+        ...store.trips[idx],
+        title: trip.title ?? trip.name ?? store.trips[idx].title,
+        location: trip.location ?? store.trips[idx].location,
+        destination: trip.destination ?? store.trips[idx].destination,
+        startDate: trip.startDate ?? store.trips[idx].startDate,
+        endDate: trip.endDate ?? store.trips[idx].endDate,
+        currency: trip.currency ?? store.trips[idx].currency,
+        status: trip.status ?? store.trips[idx].status,
+        id: targetTripId,
+        owner_id: effectiveOwnerId,
+        ownerId: effectiveOwnerId,
+        memberUserIds,
+        member_user_ids: memberUserIds,
+      };
+    }
+    if (canManageTripRoles && Array.isArray(trip.members)) {
+      for (const member of trip.members) {
+        if (!member) continue;
+        const memId = member.id || member.userId || member.user_id || `m_${crypto.randomUUID()}`;
+        const mIdx = store.trip_members.findIndex((m: any) => m.id === memId && m.trip_id === targetTripId);
+        const rec = {
+          id: memId,
+          trip_id: targetTripId,
+          user_id: member.userId || member.user_id || memId,
+          name: member.name || "Member",
+          role: member.role || "participant",
+          avatar_color: member.avatarColor || member.avatar_color || "#0F6B65",
+          phone: member.phone || "",
+          email: member.email || "",
+          status: member.status || "active",
+          joined_at: new Date().toISOString(),
+        };
+        if (mIdx >= 0) store.trip_members[mIdx] = { ...store.trip_members[mIdx], ...rec };
+        else store.trip_members.push(rec);
+      }
+    }
     saveLocalStore(store);
 
     return sendJson(res, 200, { success: true, tripId: targetTripId });
@@ -1147,7 +1336,10 @@ export default async function handler(req: any, res: any) {
   }
 
   // Verify the caller is a member of the trip before any read or write
-  const authCheck = await checkTripAuthorization(tripId, userId, pool);
+  const authCheck = await checkTripAuthorization(tripId, userId, dbPool);
+  if (authCheck.dbError) {
+    return sendJson(res, 503, { success: false, error: "Database unavailable" });
+  }
   if (!authCheck.canAccess) {
     logSecurityEvent("PERMISSION_DENIED", {
       scope: "trip-access",
@@ -1195,56 +1387,46 @@ export default async function handler(req: any, res: any) {
           return sendJson(res, 400, { success: false, error: expErr });
         }
 
-        if (!isTripAdmin && pool) {
-          const existingExpRes = await pool.query(
-            `SELECT e.created_by, e.paid_by,
-                    EXISTS (
-                      SELECT 1 FROM public.trip_members tm
-                      WHERE tm.trip_id = e.trip_id
-                        AND (tm.user_id = $2 OR tm.id = $2)
-                        AND (tm.id = e.paid_by OR tm.id = e.created_by)
-                    ) AS is_member_owner
-             FROM public.expenses e
-             WHERE e.id = $1 AND e.trip_id = $3
-             LIMIT 1;`,
-            [expenseId, userId, tripId]
-          );
-          if (existingExpRes.rows.length > 0) {
-            const row = existingExpRes.rows[0];
-            const isExpenseOwner =
-              row.created_by === userId || row.paid_by === userId || Boolean(row.is_member_owner);
-            if (!isExpenseOwner) {
-              logSecurityEvent("PERMISSION_DENIED", {
-                scope: "edit-others-expense",
-                userId,
-                tripId,
-                expenseId,
-                ip: clientIp,
-              });
-              return sendJson(res, 403, {
-                success: false,
-                error: "Access denied: Participants can only edit their own expenses.",
-              });
-            }
+        if (!isTripAdmin) {
+          const ownership = await checkExpenseOwnership(dbPool, tripId, expenseId, userId);
+          if (ownership.dbError) {
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
+          }
+          if (ownership.exists && !ownership.isOwner) {
+            logSecurityEvent("PERMISSION_DENIED", {
+              scope: "edit-others-expense",
+              userId,
+              tripId,
+              expenseId,
+              ip: clientIp,
+            });
+            return sendJson(res, 403, {
+              success: false,
+              error: "Access denied: Participants can only edit their own expenses.",
+            });
           }
         }
 
-        if (pool) {
+        if (dbPool) {
           try {
-            await upsertExpenseInDb(tripId, expense, userId);
+            await upsertExpenseInDb(dbPool, tripId, expense, userId);
             if (body?.activity) {
-              await insertActivityInDb(tripId, body.activity, userId);
+              await insertActivityInDb(dbPool, tripId, body.activity, userId);
             }
             return sendJson(res, 200, { success: true, expenseId });
           } catch {
-            if (process.env.NODE_ENV === "production") {
-              return sendJson(res, 503, { success: false, error: "Database unavailable" });
-            }
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }
 
         const store = getLocalStore();
-        const safePayload = { ...expense, trip_id: tripId, receiptUrl: sanitizeReceiptUrl(expense.receiptUrl) };
+        const safePayload = {
+          ...expense,
+          trip_id: tripId,
+          created_by: userId,
+          createdBy: userId,
+          receiptUrl: sanitizeReceiptUrl(expense.receiptUrl),
+        };
         const idx = store.expenses.findIndex((e: any) => e.id === expenseId && e.trip_id === tripId);
         if (idx >= 0) store.expenses[idx] = { ...store.expenses[idx], ...safePayload };
         else store.expenses.push(safePayload);
@@ -1258,54 +1440,38 @@ export default async function handler(req: any, res: any) {
           return sendJson(res, 400, { success: false, error: "Valid expenseId is required" });
         }
 
-        if (!isTripAdmin && pool) {
-          const existingExpRes = await pool.query(
-            `SELECT e.created_by, e.paid_by,
-                    EXISTS (
-                      SELECT 1 FROM public.trip_members tm
-                      WHERE tm.trip_id = e.trip_id
-                        AND (tm.user_id = $2 OR tm.id = $2)
-                        AND (tm.id = e.paid_by OR tm.id = e.created_by)
-                    ) AS is_member_owner
-             FROM public.expenses e
-             WHERE e.id = $1 AND e.trip_id = $3
-             LIMIT 1;`,
-            [expenseId, userId, tripId]
-          );
-          if (existingExpRes.rows.length > 0) {
-            const row = existingExpRes.rows[0];
-            const isExpenseOwner =
-              row.created_by === userId || row.paid_by === userId || Boolean(row.is_member_owner);
-            if (!isExpenseOwner) {
-              logSecurityEvent("PERMISSION_DENIED", {
-                scope: "delete-others-expense",
-                userId,
-                tripId,
-                expenseId,
-                ip: clientIp,
-              });
-              return sendJson(res, 403, {
-                success: false,
-                error: "Access denied: Participants can only delete their own expenses.",
-              });
-            }
+        if (!isTripAdmin) {
+          const ownership = await checkExpenseOwnership(dbPool, tripId, expenseId, userId);
+          if (ownership.dbError) {
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
+          }
+          if (ownership.exists && !ownership.isOwner) {
+            logSecurityEvent("PERMISSION_DENIED", {
+              scope: "delete-others-expense",
+              userId,
+              tripId,
+              expenseId,
+              ip: clientIp,
+            });
+            return sendJson(res, 403, {
+              success: false,
+              error: "Access denied: Participants can only delete their own expenses.",
+            });
           }
         }
 
-        if (pool) {
+        if (dbPool) {
           try {
-            await pool.query(
+            await dbPool.query(
               "UPDATE public.expenses SET deleted = true, deleted_at = NOW() WHERE id = $1 AND trip_id = $2;",
               [expenseId, tripId]
             );
             if (body?.activity) {
-              await insertActivityInDb(tripId, body.activity, userId);
+              await insertActivityInDb(dbPool, tripId, body.activity, userId);
             }
             return sendJson(res, 200, { success: true, expenseId });
           } catch {
-            if (process.env.NODE_ENV === "production") {
-              return sendJson(res, 503, { success: false, error: "Database unavailable" });
-            }
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }
 
@@ -1332,17 +1498,15 @@ export default async function handler(req: any, res: any) {
           return sendJson(res, 400, { success: false, error: payErr });
         }
 
-        if (pool) {
+        if (dbPool) {
           try {
-            await upsertPaymentInDb(tripId, payment);
+            await upsertPaymentInDb(dbPool, tripId, payment);
             if (body?.activity) {
-              await insertActivityInDb(tripId, body.activity, userId);
+              await insertActivityInDb(dbPool, tripId, body.activity, userId);
             }
             return sendJson(res, 200, { success: true, paymentId });
           } catch {
-            if (process.env.NODE_ENV === "production") {
-              return sendJson(res, 503, { success: false, error: "Database unavailable" });
-            }
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }
 
@@ -1360,14 +1524,12 @@ export default async function handler(req: any, res: any) {
           return sendJson(res, 400, { success: false, error: "Valid paymentId is required" });
         }
 
-        if (pool) {
+        if (dbPool) {
           try {
-            await pool.query("DELETE FROM public.payments WHERE id = $1 AND trip_id = $2;", [paymentId, tripId]);
+            await dbPool.query("DELETE FROM public.payments WHERE id = $1 AND trip_id = $2;", [paymentId, tripId]);
             return sendJson(res, 200, { success: true, paymentId });
           } catch {
-            if (process.env.NODE_ENV === "production") {
-              return sendJson(res, 503, { success: false, error: "Database unavailable" });
-            }
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }
 
@@ -1382,7 +1544,7 @@ export default async function handler(req: any, res: any) {
     if (resourceParam === "trip_members" || resourceParam === "members") {
       if (req.method === "POST" || req.method === "PUT") {
         const member = body?.member || body || {};
-        const memId = String(itemIdParam || member.id || member.userId || `m_${Date.now()}`).trim();
+        const memId = String(itemIdParam || member.id || member.userId || `m_${crypto.randomUUID()}`).trim();
         if (!safeIdSchema.safeParse(memId).success) {
           return sendJson(res, 400, { success: false, error: "Valid member id is required" });
         }
@@ -1410,25 +1572,33 @@ export default async function handler(req: any, res: any) {
         const memberPhone = String(member.phone || "").trim();
         const memberEmail = String(member.email || "").trim();
 
-        if (pool) {
+        if (dbPool) {
           try {
             if ((memberPhone || memberEmail) && (!member.userId || member.userId === member.id)) {
-              const usersRes = await pool.query("SELECT id, name, email, phone FROM public.users;");
-              const matchedUser = usersRes.rows.find(
-                (u: any) =>
-                  (memberEmail && u.email && emailsMatch(memberEmail, u.email)) ||
-                  (memberPhone && u.phone && phonesMatch(memberPhone, u.phone))
-              );
-              if (matchedUser) {
-                resolvedUserId = matchedUser.id;
-                const currentName = resolvedName.trim();
-                if (
-                  !currentName ||
-                  currentName.toLowerCase() === "member" ||
-                  currentName.toLowerCase() === "traveler" ||
-                  currentName.toLowerCase() === "guest"
-                ) {
-                  resolvedName = matchedUser.name || resolvedName;
+              try {
+                const usersRes = await dbPool.query(
+                  "SELECT id, name, email, phone, COALESCE(email_verified, false) AS email_verified, COALESCE(phone_verified, false) AS phone_verified FROM public.users;"
+                );
+                const matchedUser = usersRes.rows.find(
+                  (u: any) =>
+                    (u.email_verified && memberEmail && u.email && emailsMatch(memberEmail, u.email)) ||
+                    (u.phone_verified && memberPhone && u.phone && phonesMatchExactLast10(memberPhone, u.phone))
+                );
+                if (matchedUser) {
+                  resolvedUserId = matchedUser.id;
+                  const currentName = resolvedName.trim();
+                  if (
+                    !currentName ||
+                    currentName.toLowerCase() === "member" ||
+                    currentName.toLowerCase() === "traveler" ||
+                    currentName.toLowerCase() === "guest"
+                  ) {
+                    resolvedName = matchedUser.name || resolvedName;
+                  }
+                }
+              } catch (qErr: any) {
+                if (qErr?.code !== "42703") {
+                  throw qErr;
                 }
               }
             }
@@ -1438,7 +1608,7 @@ export default async function handler(req: any, res: any) {
                 ? "participant"
                 : member.role || "participant";
 
-            await pool.query(
+            await dbPool.query(
               `INSERT INTO public.trip_members (
                 id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
               ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)
@@ -1466,21 +1636,17 @@ export default async function handler(req: any, res: any) {
             );
 
             if (resolvedUserId && resolvedUserId !== memId) {
-              const tripRes = await pool.query(
-                "SELECT member_user_ids FROM public.trips WHERE id = $1 LIMIT 1;",
-                [tripId]
+              await dbPool.query(
+                `UPDATE public.trips
+                 SET member_user_ids = CASE
+                       WHEN COALESCE(member_user_ids, '[]'::jsonb) @> to_jsonb($1::text)
+                       THEN COALESCE(member_user_ids, '[]'::jsonb)
+                       ELSE COALESCE(member_user_ids, '[]'::jsonb) || to_jsonb($1::text)
+                     END,
+                     updated_at = NOW()
+                 WHERE id = $2;`,
+                [resolvedUserId, tripId]
               );
-              if (tripRes.rows[0]) {
-                const currentIds: string[] = Array.isArray(tripRes.rows[0].member_user_ids)
-                  ? tripRes.rows[0].member_user_ids
-                  : [];
-                if (!currentIds.includes(resolvedUserId)) {
-                  await pool.query(
-                    "UPDATE public.trips SET member_user_ids = $1::jsonb, updated_at = NOW() WHERE id = $2;",
-                    [JSON.stringify([...currentIds, resolvedUserId]), tripId]
-                  );
-                }
-              }
             }
 
             return sendJson(res, 200, {
@@ -1494,9 +1660,7 @@ export default async function handler(req: any, res: any) {
               },
             });
           } catch {
-            if (process.env.NODE_ENV === "production") {
-              return sendJson(res, 503, { success: false, error: "Database unavailable" });
-            }
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }
 
@@ -1509,6 +1673,7 @@ export default async function handler(req: any, res: any) {
           user_id: resolvedUserId,
           userId: resolvedUserId,
           name: resolvedName,
+          role: isTripAdmin ? member.role || "participant" : idx >= 0 ? store.trip_members[idx].role : "participant",
         };
         if (idx >= 0) store.trip_members[idx] = { ...store.trip_members[idx], ...savedRecord };
         else store.trip_members.push(savedRecord);
@@ -1544,17 +1709,15 @@ export default async function handler(req: any, res: any) {
           return sendJson(res, 400, { success: false, error: "Valid memberId is required" });
         }
 
-        if (pool) {
+        if (dbPool) {
           try {
-            await pool.query(
+            await dbPool.query(
               "DELETE FROM public.trip_members WHERE (id = $1 OR user_id = $1) AND trip_id = $2;",
               [memberId, tripId]
             );
             return sendJson(res, 200, { success: true, memberId });
           } catch {
-            if (process.env.NODE_ENV === "production") {
-              return sendJson(res, 503, { success: false, error: "Database unavailable" });
-            }
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }
 
@@ -1571,7 +1734,7 @@ export default async function handler(req: any, res: any) {
     if (resourceParam === "activities") {
       if (req.method === "POST" || req.method === "PUT") {
         const activity = body?.activity || body || {};
-        const actId = String(itemIdParam || activity.id || `act_${Date.now()}`).trim();
+        const actId = String(itemIdParam || activity.id || `act_${crypto.randomUUID()}`).trim();
         if (!safeIdSchema.safeParse(actId).success) {
           return sendJson(res, 400, { success: false, error: "Valid activity id is required" });
         }
@@ -1579,20 +1742,19 @@ export default async function handler(req: any, res: any) {
           return sendJson(res, 400, { success: false, error: "Activity detail cannot exceed 1000 characters" });
         }
         activity.id = actId;
+        activity.ts = resolveActivityTimestamp(activity.ts);
 
-        if (pool) {
+        if (dbPool) {
           try {
-            await insertActivityInDb(tripId, activity, userId);
+            await insertActivityInDb(dbPool, tripId, activity, userId);
             return sendJson(res, 200, { success: true, activityId: actId });
           } catch {
-            if (process.env.NODE_ENV === "production") {
-              return sendJson(res, 503, { success: false, error: "Database unavailable" });
-            }
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }
 
         const store = getLocalStore();
-        store.activities.push({ ...activity, id: actId, trip_id: tripId });
+        store.activities.push({ ...activity, id: actId, trip_id: tripId, actor_id: userId });
         saveLocalStore(store);
         return sendJson(res, 200, { success: true, activityId: actId });
       }
@@ -1603,14 +1765,12 @@ export default async function handler(req: any, res: any) {
           return sendJson(res, 400, { success: false, error: "Valid activityId is required" });
         }
 
-        if (pool) {
+        if (dbPool) {
           try {
-            await pool.query("DELETE FROM public.activities WHERE id = $1 AND trip_id = $2;", [actId, tripId]);
+            await dbPool.query("DELETE FROM public.activities WHERE id = $1 AND trip_id = $2;", [actId, tripId]);
             return sendJson(res, 200, { success: true, activityId: actId });
           } catch {
-            if (process.env.NODE_ENV === "production") {
-              return sendJson(res, 503, { success: false, error: "Database unavailable" });
-            }
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }
 
@@ -1641,9 +1801,9 @@ export default async function handler(req: any, res: any) {
         const newCode = generateSecureInviteCode();
         const newExpiry = getDefaultInviteExpiryIso();
 
-        if (pool) {
+        if (dbPool) {
           try {
-            const updateRes = await pool.query(
+            const updateRes = await dbPool.query(
               `UPDATE public.trips
                SET invite_code = $1, invite_expires_at = $2, updated_at = NOW()
                WHERE id = $3
@@ -1659,9 +1819,7 @@ export default async function handler(req: any, res: any) {
               inviteExpiresAt: updateRes.rows[0].invite_expires_at,
             });
           } catch {
-            if (process.env.NODE_ENV === "production") {
-              return sendJson(res, 503, { success: false, error: "Database unavailable" });
-            }
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }
 
@@ -1687,9 +1845,9 @@ export default async function handler(req: any, res: any) {
       }
 
       if (req.method === "DELETE") {
-        if (pool) {
+        if (dbPool) {
           try {
-            const updateRes = await pool.query(
+            const updateRes = await dbPool.query(
               `UPDATE public.trips
                SET invite_code = NULL, invite_expires_at = NULL, updated_at = NOW()
                WHERE id = $1
@@ -1705,9 +1863,7 @@ export default async function handler(req: any, res: any) {
               inviteExpiresAt: null,
             });
           } catch {
-            if (process.env.NODE_ENV === "production") {
-              return sendJson(res, 503, { success: false, error: "Database unavailable" });
-            }
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }
 
@@ -1751,18 +1907,16 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    if (pool) {
+    if (dbPool) {
       try {
-        await pool.query("DELETE FROM public.activities WHERE trip_id = $1;", [tripId]);
-        await pool.query("DELETE FROM public.expenses WHERE trip_id = $1;", [tripId]);
-        await pool.query("DELETE FROM public.payments WHERE trip_id = $1;", [tripId]);
-        await pool.query("DELETE FROM public.trip_members WHERE trip_id = $1;", [tripId]);
-        await pool.query("DELETE FROM public.trips WHERE id = $1;", [tripId]);
+        await dbPool.query("DELETE FROM public.activities WHERE trip_id = $1;", [tripId]);
+        await dbPool.query("DELETE FROM public.expenses WHERE trip_id = $1;", [tripId]);
+        await dbPool.query("DELETE FROM public.payments WHERE trip_id = $1;", [tripId]);
+        await dbPool.query("DELETE FROM public.trip_members WHERE trip_id = $1;", [tripId]);
+        await dbPool.query("DELETE FROM public.trips WHERE id = $1;", [tripId]);
         return sendJson(res, 200, { success: true, tripId });
       } catch {
-        if (process.env.NODE_ENV === "production") {
-          return sendJson(res, 503, { success: false, error: "Database unavailable" });
-        }
+        return sendJson(res, 503, { success: false, error: "Database unavailable" });
       }
     }
 
@@ -1777,22 +1931,22 @@ export default async function handler(req: any, res: any) {
   }
 
   // 7. Standard Trip Detail Fetch: GET /api/trips/:tripId
-  if (pool) {
+  if (dbPool) {
     try {
-      const tripRes = await pool.query("SELECT * FROM public.trips WHERE id = $1 LIMIT 1;", [tripId]);
+      const tripRes = await dbPool.query("SELECT * FROM public.trips WHERE id = $1 LIMIT 1;", [tripId]);
       const trip = tripRes.rows[0];
       if (!trip) {
         return sendJson(res, 404, { success: false, error: "Trip not found" });
       }
 
       const [membersRes, expensesRes, paymentsRes, activitiesRes] = await Promise.all([
-        pool.query("SELECT * FROM public.trip_members WHERE trip_id = $1 ORDER BY joined_at ASC;", [trip.id]),
-        pool.query(
+        dbPool.query("SELECT * FROM public.trip_members WHERE trip_id = $1 ORDER BY joined_at ASC;", [trip.id]),
+        dbPool.query(
           "SELECT * FROM public.expenses WHERE trip_id = $1 AND COALESCE(deleted, false) = false ORDER BY created_at DESC;",
           [trip.id]
         ),
-        pool.query("SELECT * FROM public.payments WHERE trip_id = $1 ORDER BY created_at DESC;", [trip.id]),
-        pool.query("SELECT * FROM public.activities WHERE trip_id = $1 ORDER BY created_at DESC LIMIT 50;", [trip.id]),
+        dbPool.query("SELECT * FROM public.payments WHERE trip_id = $1 ORDER BY created_at DESC;", [trip.id]),
+        dbPool.query("SELECT * FROM public.activities WHERE trip_id = $1 ORDER BY created_at DESC LIMIT 50;", [trip.id]),
       ]);
 
       return sendJson(res, 200, {
@@ -1806,9 +1960,7 @@ export default async function handler(req: any, res: any) {
         },
       });
     } catch {
-      if (process.env.NODE_ENV === "production") {
-        return sendJson(res, 503, { success: false, error: "Database unavailable" });
-      }
+      return sendJson(res, 503, { success: false, error: "Database unavailable" });
     }
   }
 

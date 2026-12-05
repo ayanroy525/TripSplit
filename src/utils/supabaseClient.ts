@@ -328,7 +328,7 @@ export function mapPaymentToRow(tripId: string, payment: Payment): Record<string
 export function mapActivityRowToActivity(row: any): Activity {
   return {
     id: row.id,
-    ts: row.ts || "Just now",
+    ts: row.ts && row.ts !== "Just now" ? row.ts : row.created_at || new Date().toISOString(),
     user: row.user_name || "Someone",
     action: row.action || "",
     detail: row.detail || "",
@@ -337,15 +337,17 @@ export function mapActivityRowToActivity(row: any): Activity {
 }
 
 export function mapActivityToRow(tripId: string, activity: Activity): Record<string, any> {
+  const nowIso = new Date().toISOString();
   return {
     id: activity.id,
     trip_id: tripId,
-    ts: activity.ts || "Just now",
+    // Fix 9: Store a real ISO timestamp instead of "Just now"
+    ts: activity.ts && activity.ts !== "Just now" ? activity.ts : nowIso,
     user_name: activity.user || "Someone",
     action: activity.action || "action",
     detail: activity.detail || "",
     actor_id: activity.actorId || null,
-    created_at: new Date().toISOString(),
+    created_at: nowIso,
   };
 }
 

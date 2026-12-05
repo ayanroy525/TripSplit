@@ -37,10 +37,6 @@
       "destination": "/api/auth/login?action=logout"
     },
     {
-      "source": "/api/auth/update-password",
-      "destination": "/api/auth/login?action=update-password"
-    },
-    {
       "source": "/api/auth/revoke-all-sessions",
       "destination": "/api/auth/login?action=revoke-all-sessions"
     },
@@ -51,14 +47,6 @@
     {
       "source": "/api/trips/invite/join",
       "destination": "/api/trips/[tripId]?tripId=invite-join&action=invite-join"
-    },
-    {
-      "source": "/api/trips/join",
-      "destination": "/api/trips/[tripId]?tripId=invite-join&action=invite-join"
-    },
-    {
-      "source": "/api/trips/invite/:code",
-      "destination": "/api/trips/[tripId]?tripId=invite-lookup&action=invite-lookup&code=:code"
     },
     {
       "source": "/api/trips/link-members",

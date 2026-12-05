@@ -8,3 +8,10 @@ coverage/
 !.env.example
 data/
 
+# Fix 11: Ignore AI/agent/platform tooling files
+.agents
+agent
+.aistudio
+assets/.aistudio
+skills-lock.json
+metadata.json

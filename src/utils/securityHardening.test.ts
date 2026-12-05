@@ -131,14 +131,21 @@ describe("Security Hardening Suite", () => {
   describe("3. Password Acceptance Rules & Legacy Upgrade Flagging", () => {
     const rawPass = "SecretSecurePass123!";
 
-    it("verifies modern bcrypt hashes without requiring rehash", () => {
-      const bcryptHash = hashPasswordNode(rawPass);
-      expect(bcryptHash.startsWith("$2a$") || bcryptHash.startsWith("$2b$")).toBe(true);
+    it("verifies modern per-user salted scrypt hashes without requiring rehash and flags legacy bcrypt for lazy migration", () => {
+      const scryptHash = hashPasswordNode(rawPass);
+      expect(scryptHash.startsWith("scrypt$")).toBe(true);
 
-      const result = verifyPasswordMatchNode(rawPass, bcryptHash);
+      const result = verifyPasswordMatchNode(rawPass, scryptHash);
       expect(result.valid).toBe(true);
       expect(result.needsRehash).toBe(false);
-      expect(result.method).toBe("bcrypt");
+      expect(result.method).toBe("scrypt");
+
+      const bcrypt = require("bcryptjs");
+      const legacyBcrypt = bcrypt.hashSync(rawPass, 4);
+      const legacyResult = verifyPasswordMatchNode(rawPass, legacyBcrypt);
+      expect(legacyResult.valid).toBe(true);
+      expect(legacyResult.needsRehash).toBe(true);
+      expect(legacyResult.method).toBe("bcrypt");
     });
 
     it("rejects exact plaintext matching", () => {

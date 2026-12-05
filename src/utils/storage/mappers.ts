@@ -290,7 +290,7 @@ export function mapActivityToRow(tripId: string, a: Activity) {
   return {
     id: a.id,
     trip_id: tripId,
-    ts: a.ts || "Just now",
+    ts: a.ts && a.ts !== "Just now" ? a.ts : new Date().toISOString(),
     user_name: a.user || "Traveler",
     action: a.action || "",
     detail: a.detail || "",
@@ -301,7 +301,7 @@ export function mapActivityToRow(tripId: string, a: Activity) {
 export function mapRowToActivity(row: DbActivityRow): Activity {
   return {
     id: row.id,
-    ts: row.ts || "Just now",
+    ts: row.ts || new Date().toISOString(),
     user: row.user_name || "Traveler",
     action: row.action || "",
     detail: row.detail || "",
@@ -421,12 +421,20 @@ export function normalizeInviteInput(rawInput: string): string {
   if (clean.includes("code=")) {
     const match = clean.match(/code=([^&?#]+)/i);
     if (match && match[1]) {
-      clean = decodeURIComponent(match[1]);
+      try {
+        clean = decodeURIComponent(match[1]);
+      } catch {
+        return "";
+      }
     }
   } else if (clean.includes("join=")) {
     const match = clean.match(/join=([^&?#]+)/i);
     if (match && match[1]) {
-      clean = decodeURIComponent(match[1]);
+      try {
+        clean = decodeURIComponent(match[1]);
+      } catch {
+        return "";
+      }
     }
   } else if (clean.startsWith("#join?")) {
     clean = clean.replace("#join?", "");
