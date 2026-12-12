@@ -3,7 +3,11 @@ import { getTripByInviteCode, joinTripByInviteCode } from "./storage";
 import { generateSessionToken, pool } from "../../api/_shared";
 import { UserAccount } from "../types";
 
-describe("Invite Code Lookup & Atomic Join System", () => {
+// Exercises the live API and a seeded database; run with `npm run test:integration`.
+const describeIntegration =
+  process.env.TRIPSPLIT_INTEGRATION === "1" ? describe : describe.skip;
+
+describeIntegration("Invite Code Lookup & Atomic Join System", () => {
   const mockUser: UserAccount = {
     id: "test_user_invite_999",
     name: "Test Traveler",

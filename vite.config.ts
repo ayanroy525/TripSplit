@@ -92,6 +92,8 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          // Never emit service-worker source maps into dist/ (build.sourcemap is "hidden").
+          sourcemap: false,
           cleanupOutdatedCaches: true,
           skipWaiting: true,
           clientsClaim: true,

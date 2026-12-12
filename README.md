@@ -1,25 +1,98 @@
 # TripSplit — Group Travel Expense Splitter
 
-TripSplit is a React 19 + Vite + TypeScript Progressive Web App backed by Vercel serverless API functions (`/api`) and Supabase PostgreSQL.
+[![CI](https://github.com/ayanroy525/TripSplit/actions/workflows/ci.yml/badge.svg)](https://github.com/ayanroy525/TripSplit/actions/workflows/ci.yml)
 
-## Local Development
+TripSplit is a production-style **React 19 + Vite + TypeScript PWA** for splitting trip expenses with friends. It pairs an offline-first client with a hardened REST API (Vercel serverless functions) over **Supabase PostgreSQL**, and includes multi-currency expenses, itemized splits, role-based permissions, live settlement plans, and a Telegram bot for group notifications.
+
+## Why it is interesting
+
+- **Offline-first writes** — mutations are queued in `localStorage`, replayed when the connection returns, and reconciled against the server.
+- **Server-authoritative money logic** — balances and settlement plans are recalculated from the ledger; the client never decides who owes whom.
+- **Security hardening as a feature** — HttpOnly session cookies, scrypt password hashing with legacy-hash migration, CSRF protection, per-IP/per-account rate limiting, Zod validation, and Postgres RLS policies.
+- **Real integrations** — Supabase Postgres, Vercel cron health checks, Sentry, Telegram Bot API, Web Share/PWA install.
+
+## Screenshots
+
+| Dashboard | Settlement plan |
+| --- | --- |
+| <img src="public/assets/client-snapshots/03-dashboard-dark.png" width="320" alt="Dashboard" /> | <img src="public/assets/client-snapshots/05-settlements-plan.png" width="320" alt="Settlement plan" /> |
+
+| Analytics | Mobile |
+| --- | --- |
+| <img src="public/assets/client-snapshots/06-analytics-insights.png" width="320" alt="Analytics" /> | <img src="public/assets/client-snapshots/07-mobile-dashboard.png" width="180" alt="Mobile dashboard" /> |
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| UI | React 19, TypeScript, Tailwind CSS 4, Motion, Recharts, Lucide |
+| App shell | Vite 6, PWA (service worker, install prompt), offline mutation queue |
+| API | Vercel serverless functions (`/api/*`) with a thin Express adapter for local dev |
+| Data | Supabase PostgreSQL via `pg`, SQL migrations, RLS policies and atomic RPCs |
+| Auth | Custom sessions (HS256 JWT in an HttpOnly cookie), scrypt hashes, CSRF + rate limits |
+| Observability | Sentry (browser + server), cron-driven DB/health checks |
+| Integrations | Telegram Bot API, WhatsApp share links, PDF/CSV export |
+
+## How it fits together
+
+```text
+src/                     React PWA (screens, context, offline sync)
+api/                     Route handlers (auth, trips, sync, health, telegram)
+api/_shared.ts           Auth, sessions, validation, rate limiting, DB helpers
+supabase/migrations/     Ordered SQL schema, RLS, and atomic transaction RPCs
+tests/ + src/**/*.test   Unit and acceptance tests
+server.ts                Local Express server that mounts the same handlers
+```
+
+The browser talks to `/api`, and authenticated requests carry a `tripsplit_session` cookie. The API connects to Postgres server-side; all ownership and role checks are enforced there, with RLS as a second layer.
+
+## Local development
+
+Requirements: **Node.js 22+**, npm, and a PostgreSQL database (Supabase recommended).
 
 ```bash
-npm install
+git clone https://github.com/ayanroy525/TripSplit.git
+cd TripSplit
+npm ci
+cp .env.example .env   # fill in the values below
 npm run dev
 ```
 
-Run the test suite:
+Minimum environment values:
+
+| Variable | Purpose |
+| --- | --- |
+| `POSTGRES_URL` | Postgres connection string used by the API |
+| `SESSION_SECRET` | 32+ character secret used to sign session cookies |
+| `PASSWORD_SALT` | 32+ character salt for legacy password verification |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Supabase project used by the browser |
+| `ALLOW_LOCAL_STORE` | Set to `true` only for offline local development without a DB |
+
+Apply the SQL files in `supabase/migrations/` in order before starting the server. The app fails closed in production if the required secrets are missing.
+
+## Testing
 
 ```bash
-npm test
+npm test               # hermetic unit tests (no server or database needed)
+npm run test:integration   # HTTP + database tests; requires `npm run dev` and a seeded DB
 ```
 
-Build for production:
+`npm test` covers session/token integrity, password hashing, validation, CSRF rules, rate-limit logic, and Supabase client safeguards. The integration suite exercises authentication, IDOR protection, invite flows, and CSRF end to end against a running server. Integration tests are skipped unless `TRIPSPLIT_INTEGRATION=1` is set, so CI stays fast and deterministic.
+
+Other useful commands:
 
 ```bash
-npm run build
+npm run lint    # TypeScript type check
+npm run build   # type check + production bundle
 ```
+
+## Deployment
+
+The app is designed for Vercel:
+
+1. Import the repository and set the environment variables above.
+2. Run the Supabase migrations against the production database.
+3. Deploy. The included `vercel.json` handles API rewrites, security headers, CSP, and the daily health-check cron.
 
 ---
 

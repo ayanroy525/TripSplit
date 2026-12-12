@@ -1,7 +1,7 @@
 {
   "name": "tripsplit",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "DB_SSL_ALLOW_INSECURE=true tsx server.ts",
@@ -10,7 +10,9 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "DB_SSL_ALLOW_INSECURE=true vitest run",
+    "test": "DB_SSL_ALLOW_INSECURE=true ALLOW_LOCAL_STORE=true vitest run",
+    "test:watch": "DB_SSL_ALLOW_INSECURE=true ALLOW_LOCAL_STORE=true vitest",
+    "test:integration": "DB_SSL_ALLOW_INSECURE=true ALLOW_LOCAL_STORE=true TRIPSPLIT_INTEGRATION=1 vitest run",
     "postinstall": "node scripts/patch-pwa.js"
   },
   "dependencies": {

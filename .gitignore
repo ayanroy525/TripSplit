@@ -13,5 +13,6 @@ data/
 agent
 .aistudio
 assets/.aistudio
+public/assets/aistudio
 skills-lock.json
 metadata.json

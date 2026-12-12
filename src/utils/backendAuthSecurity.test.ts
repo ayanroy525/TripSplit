@@ -29,9 +29,13 @@ function generateTestToken(userId: string, email: string = "", name: string = "T
   return `${headerBase64}.${payloadBase64}.${signature}`;
 }
 
-describe("Backend Authorization & IDOR Security Guard", () => {
+// Requires `npm run dev` and a seeded database; run with `npm run test:integration`.
+const describeIntegration =
+  process.env.TRIPSPLIT_INTEGRATION === "1" ? describe : describe.skip;
+
+describeIntegration("Backend Authorization & IDOR Security Guard", () => {
   let pool: Pool;
-  const baseUrl = "http://localhost:3000";
+  const baseUrl = process.env.TEST_BASE_URL || "http://localhost:3000";
 
   beforeAll(async () => {
     if (rawConn) {

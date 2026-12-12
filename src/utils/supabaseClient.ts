@@ -73,22 +73,44 @@ export function resolveSupabaseConfig(overrides?: {
   }
 
   return {
-    url: urlCandidate || "https://ryamchjjwoaimwrmurry.supabase.co",
-    anonKey:
-      resolvedKey ||
-      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ5YW1jaGpqd29haW13cm11cnJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAwMTIwOTYsImV4cCI6MjEwNTU4ODA5Nn0.6r-qcinkytxEzCxb4jhRjXNZ0-g4_YTKdsnhUG3De6A",
+    url: urlCandidate || "",
+    anonKey: resolvedKey || "",
   };
 }
 
-const { url: supabaseUrl, anonKey: supabaseAnonKey } = resolveSupabaseConfig();
+const SUPABASE_CONFIG_ERROR =
+  "SECURITY ERROR: VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are required. " +
+  "Copy .env.example to .env and set the Supabase project credentials.";
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: true,
-  },
-});
+function createSupabaseClient() {
+  const { url, anonKey } = resolveSupabaseConfig();
+
+  if (!url || !anonKey) {
+    // Unit tests import this module without a real project configured; use an
+    // inert local endpoint so importing the module never performs network I/O.
+    const isTest = metaEnv.NODE_ENV === "test" || metaEnv.MODE === "test";
+    if (!isTest) {
+      throw new Error(SUPABASE_CONFIG_ERROR);
+    }
+    return createClient("http://127.0.0.1:54321", "test-anon-key-not-configured", {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    });
+  }
+
+  return createClient(url, anonKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+    },
+  });
+}
+
+export const supabase = createSupabaseClient();
 
 function generateCryptoInviteCode(): string {
   const bytes = new Uint8Array(6);

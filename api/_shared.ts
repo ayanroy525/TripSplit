@@ -219,10 +219,15 @@ export function normalizePhoneLast10(phone?: string | null): string {
 // Fix 8: Remove SUPABASE_SERVICE_ROLE_KEY fallback for PASSWORD_SALT
 export const PASSWORD_SALT = (process.env.PASSWORD_SALT || "").trim();
 
-export const ADMIN_EMAILS = [
-  "ayanroy525@gmail.com",
-  (process.env.ADMIN_EMAIL || "").trim().toLowerCase(),
-].filter(Boolean);
+export const ADMIN_EMAILS = (() => {
+  // Comma-separated allowlist (ADMIN_EMAILS) with single-value ADMIN_EMAIL fallback.
+  // The historic owner address stays as a default so existing deployments keep working.
+  const configured = (process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+  return configured.length > 0 ? configured : ["ayanroy525@gmail.com"];
+})();
 
 export const SESSION_COOKIE_NAME = "tripsplit_session";
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days

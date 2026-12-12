@@ -29,8 +29,14 @@ import {
 import { getTelegramWebhookSecret } from "../../api/telegram/_client";
 import { resolveSupabaseConfig } from "./supabaseClient";
 
+// HTTP-level checks need a running server (`npm run dev`) and a seeded database.
+// They only run via `npm run test:integration`; the default `npm test` stays hermetic.
+const integrationDescribe =
+  process.env.TRIPSPLIT_INTEGRATION === "1" ? describe : describe.skip;
+const integrationIt = process.env.TRIPSPLIT_INTEGRATION === "1" ? it : it.skip;
+
 describe("Security Hardening Suite", () => {
-  const baseUrl = "http://localhost:3000";
+  const baseUrl = process.env.TEST_BASE_URL || "http://localhost:3000";
 
   describe("1. Missing Secret Handling", () => {
     it("fails fast in production if SESSION_SECRET is missing (even if SUPABASE_SERVICE_ROLE_KEY or POSTGRES_URL exist)", () => {
@@ -289,7 +295,7 @@ describe("Security Hardening Suite", () => {
       expect(secret.length).toBeGreaterThanOrEqual(16);
     });
 
-    it("rejects webhook requests with missing secret token with 403 Forbidden", async () => {
+    integrationIt("rejects webhook requests with missing secret token with 403 Forbidden", async () => {
       const res = await fetch(`${baseUrl}/api/telegram/webhook`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -301,7 +307,7 @@ describe("Security Hardening Suite", () => {
       expect(data.error).toMatch(/Missing or invalid Telegram webhook secret token/i);
     });
 
-    it("rejects webhook requests with invalid secret token with 403 Forbidden", async () => {
+    integrationIt("rejects webhook requests with invalid secret token with 403 Forbidden", async () => {
       const res = await fetch(`${baseUrl}/api/telegram/webhook`, {
         method: "POST",
         headers: {
@@ -314,7 +320,7 @@ describe("Security Hardening Suite", () => {
       expect(res.status).toBe(403);
     });
 
-    it("accepts webhook requests with the correct secret token", async () => {
+    integrationIt("accepts webhook requests with the correct secret token", async () => {
       const validSecret = getTelegramWebhookSecret();
       const res = await fetch(`${baseUrl}/api/telegram/webhook`, {
         method: "POST",
@@ -472,7 +478,7 @@ describe("Security Hardening Suite", () => {
       }
     });
 
-    it("returns HTTP 429 with Retry-After header when login attempts exceed account limit", async () => {
+    integrationIt("returns HTTP 429 with Retry-After header when login attempts exceed account limit", async () => {
       const rateTestEmail = `ratelimit_http_${Date.now()}@tripsplit.app`;
       let got429 = false;
       let retryAfterHeader: string | null = null;
@@ -536,7 +542,7 @@ describe("Security Hardening Suite", () => {
     });
   });
 
-  describe("10. End-to-End Auth: HttpOnly Cookie Flow, Duplicate Detection & Bcrypt Login", () => {
+  integrationDescribe("10. End-to-End Auth: HttpOnly Cookie Flow, Duplicate Detection & Bcrypt Login", () => {
     const uniqueEmail = `sec_user_${Date.now()}@tripsplit.app`;
     const password = "VerySafePassword2026!";
     let sessionCookieHeader = "";
@@ -678,7 +684,7 @@ describe("Security Hardening Suite", () => {
   });
 
   describe("11. Password Reset & Invite Lookup Security Regression Checks", () => {
-    it("update-password rejects a request with an email in the body but no valid session", async () => {
+    integrationIt("update-password rejects a request with an email in the body but no valid session", async () => {
       const res = await fetch(`${baseUrl}/api/auth/update-password`, {
         method: "POST",
         headers: {
@@ -698,7 +704,7 @@ describe("Security Hardening Suite", () => {
       expect(data.token).toBeUndefined();
     });
 
-    it("invite lookup returns only trip name and memberCount and does not leak ownerId or member IDs/names", async () => {
+    integrationIt("invite lookup returns only trip name and memberCount and does not leak ownerId or member IDs/names", async () => {
       const res = await fetch(`${baseUrl}/api/trips/invite/lookup`, {
         method: "POST",
         headers: {
@@ -735,7 +741,7 @@ describe("Security Hardening Suite", () => {
   });
 
   describe("12. CSRF Protection, Cross-User Access (403), Input Validation, Password Policy & Client IP", () => {
-    it("rejects state-changing requests missing X-Requested-With or sent from an untrusted Origin with 403", async () => {
+    integrationIt("rejects state-changing requests missing X-Requested-With or sent from an untrusted Origin with 403", async () => {
       const userToken = generateSessionToken("u_csrf_tester", "csrf@tripsplit.app", "CSRF Tester");
       const cookieHeader = `tripsplit_session=${encodeURIComponent(userToken)}`;
 
@@ -771,7 +777,7 @@ describe("Security Hardening Suite", () => {
       expect(mutationNoHeader.status).toBe(403);
     });
 
-    it("blocks another user from reading or writing a trip they do not belong to with 403", async () => {
+    integrationIt("blocks another user from reading or writing a trip they do not belong to with 403", async () => {
       const ownerId = `u_owner_iso_${Date.now()}`;
       const intruderId = `u_intruder_iso_${Date.now()}`;
       const tripId = `trip_iso_${Date.now()}`;
@@ -827,7 +833,7 @@ describe("Security Hardening Suite", () => {
       }
     });
 
-    it("enforces Zod validation rules on signup passwords, expense amounts, enums, and IDs (400)", async () => {
+    it("enforces password policy and bcrypt cost", () => {
       // 1. Short password (<8 chars) rejected
       expect(validatePasswordStrength("short7!").valid).toBe(false);
       // 2. Common password rejected
@@ -836,7 +842,9 @@ describe("Security Hardening Suite", () => {
       // 3. Strong password accepted & bcrypt cost >= 12
       expect(validatePasswordStrength("SpliitoTrip2026!Secure").valid).toBe(true);
       expect(BCRYPT_COST).toBeGreaterThanOrEqual(12);
+    });
 
+    integrationIt("rejects invalid signup passwords and sync mutation payloads over HTTP with 400", async () => {
       // HTTP signup rejects common password with 400
       const commonPwRes = await fetch(`${baseUrl}/api/auth/signup`, {
         method: "POST",
@@ -922,7 +930,7 @@ describe("Security Hardening Suite", () => {
       expect(ip2).toBe("198.51.100.99");
     });
 
-    it("protects /api/health and fails closed when x-cron-secret is invalid or CRON_SECRET is missing", async () => {
+    integrationIt("protects /api/health and fails closed when x-cron-secret is invalid or CRON_SECRET is missing", async () => {
       const unauthHealth = await fetch(`${baseUrl}/api/health`);
       expect(unauthHealth.status).toBe(401);
 
