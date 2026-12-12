@@ -115,6 +115,25 @@ The app is designed for Vercel:
 2. Provision the database on the direct connection: run `scripts/init-supabase-schema.ts`, then apply `supabase/migrations/*.sql` in order (see [Provision the database](#provision-the-database)).
 3. Deploy. The included `vercel.json` handles API rewrites, security headers, CSP, and the daily health-check cron.
 
+### Health monitoring and Telegram alerts
+
+`vercel.json` schedules `GET /api/cron/daily-check` at `30 20 * * *` (20:30 UTC = **02:00 IST**). The cron runs a diagnostic sweep (database latency, table counts, auth/RPC checks), stores the result in `public.health_checks`, and posts a formatted report to Telegram.
+
+| Variable | Scope | Description |
+| --- | --- | --- |
+| `TELEGRAM_BOT_TOKEN` | Production | Bot token from [@BotFather](https://t.me/BotFather). |
+| `TELEGRAM_CHAT_ID` | Production | Target chat/user id that receives reports. |
+| `CRON_SECRET` | Production, Preview | Random secret; Vercel sends it as `Authorization: Bearer <CRON_SECRET>` so only the scheduler (or an admin session) can run the sweep. |
+
+Trigger a check manually (same path the scheduler uses):
+
+```bash
+curl -fsS https://<your-app>/api/cron/daily-check \
+  -H "Authorization: Bearer $CRON_SECRET"
+```
+
+The response includes the diagnostic result and `telegram_sent`. Requests without a valid cron secret or admin session are rejected, so the endpoint can never be used as an open email/SMS-style relay.
+
 ---
 
 ## Sentry Error Monitoring Setup
