@@ -1574,6 +1574,51 @@ export default async function handler(req: any, res: any) {
 
         if (dbPool) {
           try {
+            const existingRes = await dbPool.query(
+              "SELECT id, user_id, role FROM public.trip_members WHERE id = $1 AND trip_id = $2 LIMIT 1;",
+              [memId, tripId]
+            );
+            const existingMember = existingRes.rows[0] || null;
+
+            if (!isTripAdmin) {
+              if (existingMember) {
+                const ownsRow =
+                  String(existingMember.user_id || "") === userId ||
+                  String(existingMember.id || "") === userId;
+                if (!ownsRow) {
+                  logSecurityEvent("PERMISSION_DENIED", {
+                    scope: "update-other-member",
+                    userId,
+                    tripId,
+                    memberId: memId,
+                    ip: clientIp,
+                  });
+                  return sendJson(res, 403, {
+                    success: false,
+                    error: "Access denied: You can only edit your own member profile.",
+                  });
+                }
+                // Prevent privilege escalation / row hijacking: non-admins cannot rebind identity or role.
+                resolvedUserId = String(existingMember.user_id || existingMember.id || userId);
+              } else {
+                // Non-admins may only create their own membership record.
+                if (resolvedUserId !== userId && memId !== userId) {
+                  logSecurityEvent("PERMISSION_DENIED", {
+                    scope: "create-other-member",
+                    userId,
+                    tripId,
+                    memberId: memId,
+                    ip: clientIp,
+                  });
+                  return sendJson(res, 403, {
+                    success: false,
+                    error: "Access denied: Only trip admins can add other members.",
+                  });
+                }
+                resolvedUserId = userId;
+              }
+            }
+
             if ((memberPhone || memberEmail) && (!member.userId || member.userId === member.id)) {
               try {
                 const usersRes = await dbPool.query(
@@ -1585,7 +1630,10 @@ export default async function handler(req: any, res: any) {
                     (u.phone_verified && memberPhone && u.phone && phonesMatchExactLast10(memberPhone, u.phone))
                 );
                 if (matchedUser) {
-                  resolvedUserId = matchedUser.id;
+                  // Only admins may bind a row to a different verified user.
+                  if (isTripAdmin || matchedUser.id === userId) {
+                    resolvedUserId = matchedUser.id;
+                  }
                   const currentName = resolvedName.trim();
                   if (
                     !currentName ||
@@ -1603,17 +1651,22 @@ export default async function handler(req: any, res: any) {
               }
             }
 
+            // Final guard: never allow non-admin identity rebinding on an existing row.
+            if (!isTripAdmin && existingMember) {
+              resolvedUserId = String(existingMember.user_id || existingMember.id || userId);
+            }
+
             const safeRole =
-              !isTripAdmin && (requestedRole === "admin" || requestedRole === "owner")
-                ? "participant"
-                : member.role || "participant";
+              !isTripAdmin
+                ? (existingMember?.role || "participant")
+                : (member.role || "participant");
 
             await dbPool.query(
               `INSERT INTO public.trip_members (
                 id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
               ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)
               ON CONFLICT (id) DO UPDATE SET
-                user_id = EXCLUDED.user_id,
+                user_id = CASE WHEN $10::boolean THEN EXCLUDED.user_id ELSE public.trip_members.user_id END,
                 name = EXCLUDED.name,
                 role = CASE WHEN $10::boolean THEN EXCLUDED.role ELSE public.trip_members.role END,
                 avatar_color = EXCLUDED.avatar_color,
@@ -1666,14 +1719,42 @@ export default async function handler(req: any, res: any) {
 
         const store = getLocalStore();
         const idx = store.trip_members.findIndex((m: any) => m.id === memId && m.trip_id === tripId);
+        const existing = idx >= 0 ? store.trip_members[idx] : null;
+        if (!isTripAdmin) {
+          if (existing) {
+            const ownsRow = String(existing.user_id || "") === userId || String(existing.id || "") === userId;
+            if (!ownsRow) {
+              logSecurityEvent("PERMISSION_DENIED", {
+                scope: "update-other-member-local",
+                userId,
+                tripId,
+                memberId: memId,
+                ip: clientIp,
+              });
+              return sendJson(res, 403, {
+                success: false,
+                error: "Access denied: You can only edit your own member profile.",
+              });
+            }
+            resolvedUserId = String(existing.user_id || existing.id || userId);
+          } else {
+            if (resolvedUserId !== userId && memId !== userId) {
+              return sendJson(res, 403, {
+                success: false,
+                error: "Access denied: Only trip admins can add other members.",
+              });
+            }
+            resolvedUserId = userId;
+          }
+        }
         const savedRecord = {
           ...member,
           id: memId,
           trip_id: tripId,
-          user_id: resolvedUserId,
-          userId: resolvedUserId,
+          user_id: isTripAdmin ? resolvedUserId : (existing?.user_id || resolvedUserId),
+          userId: isTripAdmin ? resolvedUserId : (existing?.user_id || resolvedUserId),
           name: resolvedName,
-          role: isTripAdmin ? member.role || "participant" : idx >= 0 ? store.trip_members[idx].role : "participant",
+          role: isTripAdmin ? member.role || "participant" : existing?.role || "participant",
         };
         if (idx >= 0) store.trip_members[idx] = { ...store.trip_members[idx], ...savedRecord };
         else store.trip_members.push(savedRecord);

@@ -694,15 +694,59 @@ export default async function handler(req: any, res: any) {
         case "SAVE_MEMBER": {
           const member = payload;
           const memId = member.id || member.userId || member.user_id || `m_${crypto.randomUUID()}`;
+          const requestedUserId = String(member.userId || member.user_id || memId);
+
+          const existingRes = await dbPool.query(
+            "SELECT id, user_id, role FROM public.trip_members WHERE id = $1 AND trip_id = $2 LIMIT 1;",
+            [memId, tripId]
+          );
+          const existingMember = existingRes.rows[0] || null;
+
+          if (!isTripAdmin) {
+            if (existingMember) {
+              const ownsRow =
+                String(existingMember.user_id || "") === userId ||
+                String(existingMember.id || "") === userId;
+              if (!ownsRow) {
+                logSecurityEvent("PERMISSION_DENIED", {
+                  scope: "sync-update-other-member",
+                  userId,
+                  tripId,
+                  memberId: memId,
+                });
+                return sendJson(res, 403, {
+                  success: false,
+                  error: "Access denied: You can only edit your own member profile.",
+                });
+              }
+            } else if (requestedUserId !== userId && memId !== userId) {
+              logSecurityEvent("PERMISSION_DENIED", {
+                scope: "sync-create-other-member",
+                userId,
+                tripId,
+                memberId: memId,
+              });
+              return sendJson(res, 403, {
+                success: false,
+                error: "Access denied: Only trip admins can add other members.",
+              });
+            }
+          }
+
+          const resolvedUserId = !isTripAdmin
+            ? String(existingMember?.user_id || existingMember?.id || userId)
+            : requestedUserId;
           const safeRole =
-            !isTripAdmin && (member.role === "admin" || member.role === "owner")
-              ? "participant"
-              : member.role || "participant";
+            !isTripAdmin
+              ? String(existingMember?.role || "participant")
+              : (member.role || "participant");
+
           await dbPool.query(
             `INSERT INTO public.trip_members (
               id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)
             ON CONFLICT (id) DO UPDATE SET
+              user_id = CASE WHEN $10::boolean THEN EXCLUDED.user_id ELSE public.trip_members.user_id END,
               name = EXCLUDED.name,
               role = CASE WHEN $10::boolean THEN EXCLUDED.role ELSE public.trip_members.role END,
               avatar_color = EXCLUDED.avatar_color,
@@ -713,7 +757,7 @@ export default async function handler(req: any, res: any) {
             [
               memId,
               tripId,
-              member.userId || member.user_id || memId,
+              resolvedUserId,
               member.name || "Member",
               safeRole,
               member.avatarColor || "#0F6B65",
@@ -728,6 +772,18 @@ export default async function handler(req: any, res: any) {
 
         case "DELETE_MEMBER": {
           const memberId = payload.memberId || payload.id;
+          if (!isTripAdmin) {
+            logSecurityEvent("PERMISSION_DENIED", {
+              scope: "sync-delete-member",
+              userId,
+              tripId,
+              memberId,
+            });
+            return sendJson(res, 403, {
+              success: false,
+              error: "Access denied: Only trip admins can remove members.",
+            });
+          }
           if (memberId) {
             await dbPool.query("DELETE FROM public.trip_members WHERE id = $1 AND trip_id = $2;", [memberId, tripId]);
           }
