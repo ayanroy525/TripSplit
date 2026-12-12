@@ -24,6 +24,61 @@ import {
   logSecurityEvent,
 } from "../_shared.js";
 
+function getSupabaseAuthConfig(): { url: string; anonKey: string } {
+  const url = (
+    process.env.VITE_SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    ""
+  ).replace(/\/$/, "");
+  const anonKey = (
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    ""
+  ).trim();
+  return { url, anonKey };
+}
+
+/**
+ * Verify a password against Supabase Auth. Accounts created through Supabase, or
+ * accounts whose password was changed through the Supabase recovery flow, can
+ * have a stale hash in public.users. Returns the Supabase user + access token.
+ */
+async function trySupabasePasswordAuth(
+  emails: string[],
+  password: string
+): Promise<{ supaUser: any; accessToken: string } | null> {
+  const { url, anonKey } = getSupabaseAuthConfig();
+  if (!url || !anonKey) return null;
+
+  for (const rawEmail of emails) {
+    const email = String(rawEmail || "").trim().toLowerCase();
+    if (!email.includes("@")) continue;
+    try {
+      const tokenRes = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: anonKey,
+        },
+        body: JSON.stringify({ email, password }),
+      });
+      if (!tokenRes.ok) continue;
+      const authData = await tokenRes.json();
+      if (authData?.user?.id) {
+        return {
+          supaUser: authData.user,
+          accessToken: String(authData.access_token || ""),
+        };
+      }
+    } catch {}
+  }
+  return null;
+}
+
 export default async function handler(req: any, res: any) {
   setCorsHeaders(res, req);
 
@@ -259,113 +314,102 @@ export default async function handler(req: any, res: any) {
     return sendJson(res, 503, { success: false, error: "Database unavailable" });
   }
 
-  if (candidateUsers.length === 0) {
-    const supabaseUrl = (
-      process.env.VITE_SUPABASE_URL ||
-      process.env.NEXT_PUBLIC_SUPABASE_URL ||
-      process.env.SUPABASE_URL ||
-      ""
-    ).replace(/\/$/, "");
-    const supabaseKey = (
-      process.env.VITE_SUPABASE_ANON_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-      process.env.SUPABASE_ANON_KEY ||
-      ""
-    ).trim();
-    const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  // Supabase Auth fallback: covers accounts created through Supabase and accounts
+  // whose server-side hash is stale (for example after an email password reset).
+  const { url: supabaseUrl, anonKey: supabaseAnonKey } = getSupabaseAuthConfig();
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
 
-    if (supabaseUrl && supabaseKey) {
+  const resolveSupabaseEmails = async (): Promise<string[]> => {
+    if (trimmedLower.includes("@")) return [trimmedLower];
+    if (!serviceRoleKey) return [];
+    try {
+      const rpcRes = await fetch(`${supabaseUrl}/rest/v1/rpc/resolve_email_for_login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+        },
+        body: JSON.stringify({ p_identifier: rawInput }),
+      });
+      if (!rpcRes.ok) return [];
+      const rows = await rpcRes.json();
+      if (!Array.isArray(rows)) return [];
+      return rows.map((r: any) => String(r?.email || "").trim().toLowerCase()).filter(Boolean);
+    } catch {
+      return [];
+    }
+  };
+
+  const buildSupabaseAccount = async (supaUser: any, accessToken: string) => {
+    let profileRow: any = null;
+    if (accessToken) {
       try {
-        let emailsToTry: string[] = [];
-        if (trimmedLower.includes("@")) {
-          emailsToTry = [trimmedLower];
-        } else if (serviceRoleKey) {
-          const rpcRes = await fetch(`${supabaseUrl}/rest/v1/rpc/resolve_email_for_login`, {
-            method: "POST",
+        const profRes = await fetch(
+          `${supabaseUrl}/rest/v1/users?id=eq.${encodeURIComponent(supaUser.id)}&select=id,name,email,phone,avatar_color,avatar_url,bio,created_at`,
+          {
             headers: {
-              "Content-Type": "application/json",
-              apikey: serviceRoleKey,
-              Authorization: `Bearer ${serviceRoleKey}`,
+              apikey: supabaseAnonKey,
+              Authorization: `Bearer ${accessToken}`,
             },
-            body: JSON.stringify({ p_identifier: rawInput }),
-          });
-          if (rpcRes.ok) {
-            const rows = await rpcRes.json();
-            if (Array.isArray(rows)) {
-              emailsToTry = rows.map((r: any) => String(r?.email || "").trim().toLowerCase()).filter(Boolean);
-            }
           }
-        }
-
-        for (const emailCandidate of emailsToTry) {
-          const tokenRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              apikey: supabaseKey,
-            },
-            body: JSON.stringify({
-              email: emailCandidate,
-              password: inputPassword,
-            }),
-          });
-
-          if (tokenRes.ok) {
-            const authData = await tokenRes.json();
-            const supaUser = authData?.user;
-            const accessToken = authData?.access_token;
-            if (supaUser && supaUser.id) {
-              let profileRow: any = null;
-              if (accessToken) {
-                try {
-                  const profRes = await fetch(
-                    `${supabaseUrl}/rest/v1/users?id=eq.${encodeURIComponent(supaUser.id)}&select=id,name,email,phone,avatar_color,avatar_url,bio,created_at`,
-                    {
-                      headers: {
-                        apikey: supabaseKey,
-                        Authorization: `Bearer ${accessToken}`,
-                      },
-                    }
-                  );
-                  if (profRes.ok) {
-                    const profRows = await profRes.json();
-                    if (Array.isArray(profRows) && profRows[0]) {
-                      profileRow = profRows[0];
-                    }
-                  }
-                } catch {}
-              }
-
-              const meta = supaUser.user_metadata || {};
-              const userAccount = {
-                id: profileRow?.id || supaUser.id,
-                name: profileRow?.name || meta.name || (supaUser.email ? supaUser.email.split("@")[0] : "Traveler"),
-                email: profileRow?.email || supaUser.email || emailCandidate,
-                phone: profileRow?.phone || meta.phone || undefined,
-                avatarColor: profileRow?.avatar_color || meta.avatarColor || meta.avatar_color || "#E39A2D",
-                avatarUrl: profileRow?.avatar_url || meta.avatarUrl || undefined,
-                bio: profileRow?.bio || meta.bio || "Travel Enthusiast",
-                createdAt: profileRow?.created_at || supaUser.created_at || new Date().toISOString(),
-              };
-
-              await resetRateLimit(accountKey);
-              logSecurityEvent("AUTH_LOGIN_SUCCESS", {
-                ip: clientIp,
-                userId: userAccount.id,
-                via: "supabase_https_fallback",
-              });
-
-              const sessionToken = generateSessionToken(userAccount.id, userAccount.email, userAccount.name, 1);
-              setSessionCookie(res, sessionToken, req);
-              return sendJson(res, 200, {
-                success: true,
-                user: userAccount,
-              });
-            }
+        );
+        if (profRes.ok) {
+          const profRows = await profRes.json();
+          if (Array.isArray(profRows) && profRows[0]) {
+            profileRow = profRows[0];
           }
         }
       } catch {}
     }
+
+    const meta = supaUser.user_metadata || {};
+    return {
+      id: profileRow?.id || supaUser.id,
+      name: profileRow?.name || meta.name || (supaUser.email ? supaUser.email.split("@")[0] : "Traveler"),
+      email: profileRow?.email || supaUser.email || "",
+      phone: profileRow?.phone || meta.phone || undefined,
+      avatarColor: profileRow?.avatar_color || meta.avatarColor || meta.avatar_color || "#E39A2D",
+      avatarUrl: profileRow?.avatar_url || meta.avatarUrl || undefined,
+      bio: profileRow?.bio || meta.bio || "Travel Enthusiast",
+      createdAt: profileRow?.created_at || supaUser.created_at || new Date().toISOString(),
+    };
+  };
+
+  if (candidateUsers.length === 0) {
+    try {
+      const supaAuth = await trySupabasePasswordAuth(await resolveSupabaseEmails(), inputPassword);
+      if (supaAuth) {
+        const userAccount = await buildSupabaseAccount(supaAuth.supaUser, supaAuth.accessToken);
+
+        // Never mint a session below the current token_version or it would be
+        // rejected as revoked on the very next API call.
+        let tokenVersion = 1;
+        if (dbPool) {
+          try {
+            const verRes = await dbPool.query(
+              "SELECT COALESCE(token_version, 1) AS token_version FROM public.users WHERE id = $1 OR LOWER(TRIM(COALESCE(email, ''))) = LOWER($2) LIMIT 1;",
+              [userAccount.id, userAccount.email]
+            );
+            tokenVersion = Number(verRes.rows[0]?.token_version ?? 1);
+          } catch {}
+        }
+
+        await resetRateLimit(accountKey);
+        logSecurityEvent("AUTH_LOGIN_SUCCESS", {
+          ip: clientIp,
+          userId: userAccount.id,
+          via: "supabase_https_fallback",
+        });
+
+        const sessionToken = generateSessionToken(userAccount.id, userAccount.email, userAccount.name, tokenVersion);
+        setSessionCookie(res, sessionToken, req);
+        return sendJson(res, 200, {
+          success: true,
+          user: userAccount,
+        });
+      }
+    } catch {}
   }
 
   if (candidateUsers.length === 0) {
@@ -392,6 +436,45 @@ export default async function handler(req: any, res: any) {
         break;
       }
     }
+  }
+
+  if (!passCheck.valid) {
+    // The stored hash can be stale when the password was last changed through
+    // Supabase Auth (e.g. the email recovery link only updates auth.users).
+    // Verify against Supabase, then migrate the local hash on success.
+    try {
+      const emailsToTry = Array.from(
+        new Set(
+          [
+            trimmedLower,
+            ...candidateUsers.map((u) => String(u?.email || "").trim().toLowerCase()),
+          ].filter((email) => email.includes("@"))
+        )
+      );
+      const supaAuth = await trySupabasePasswordAuth(emailsToTry, inputPassword);
+      if (supaAuth) {
+        const matched =
+          candidateUsers.find(
+            (u) =>
+              String(u?.id) === supaAuth.supaUser.id ||
+              String(u?.email || "").trim().toLowerCase() ===
+                String(supaAuth.supaUser.email || "").trim().toLowerCase()
+          ) || foundUser;
+
+        const modernHash = hashPasswordNode(inputPassword);
+        if (usedPostgres && dbPool) {
+          try {
+            await dbPool.query(
+              "UPDATE public.users SET password_hash = $1, updated_at = NOW() WHERE id = $2;",
+              [modernHash, matched.id]
+            );
+          } catch {}
+        }
+
+        foundUser = { ...matched, password_hash: modernHash };
+        passCheck = { valid: true, needsRehash: false, method: "scrypt" };
+      }
+    } catch {}
   }
 
   if (!passCheck.valid) {

@@ -544,25 +544,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { success: false, error: "Password must be at least 8 characters long." };
     }
 
-    let supabaseAccessToken = "";
-    let supabaseUpdated = false;
+    const { data: sessionData } = await supabase.auth.getSession();
+    const supabaseAccessToken = sessionData?.session?.access_token || "";
 
-    try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      if (sessionData?.session?.access_token) {
-        supabaseAccessToken = sessionData.session.access_token;
-      }
-
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
-
-      if (!error) {
-        supabaseUpdated = true;
-      }
-    } catch {}
-
-    // Only call /api/auth/update-password when currentPassword is supplied (server enforces current password verification)
+    // Changing a password from settings: the server is the login source of truth
+    // and verifies the current password, so update it first. If we updated
+    // Supabase first a wrong currentPassword would still change the password.
     if (currentPassword) {
       try {
         const activeBearer = token || supabaseAccessToken || "";
@@ -581,27 +568,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }),
         });
 
-        if (!resp.ok && !supabaseUpdated) {
-          const errData = await resp.json().catch(() => ({}));
+        const errData = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
           return {
             success: false,
-            error: errData?.error || "Failed to update password on server.",
+            error: errData?.error || "Failed to update password.",
           };
         }
       } catch (syncErr: any) {
-        if (!supabaseUpdated) {
-          return {
-            success: false,
-            error: syncErr?.message || "Network error while updating password.",
-          };
-        }
+        return {
+          success: false,
+          error: syncErr?.message || "Network error while updating password.",
+        };
       }
-    } else if (!supabaseUpdated) {
-      return {
-        success: false,
-        error: "Current password is required to update your password.",
-      };
+
+      // Best effort: keep Supabase Auth in sync with the server hash.
+      try {
+        await supabase.auth.updateUser({ password: newPassword });
+      } catch {}
+
+      setIsPasswordRecovery(false);
+      if (typeof window !== "undefined" && window.location.hash) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+      return { success: true };
     }
+
+    // Recovery flow: the reset link authenticates via Supabase, so there is no
+    // current password. Update Supabase, then mirror the new password to the
+    // server so the next /api/auth/login does not reject it with a stale hash.
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        return { success: false, error: error.message || "Failed to update password." };
+      }
+    } catch (err: any) {
+      return { success: false, error: err?.message || "Failed to update password." };
+    }
+
+    try {
+      const { data: freshSession } = await supabase.auth.getSession();
+      const accessToken = freshSession?.session?.access_token || supabaseAccessToken;
+      if (accessToken) {
+        await fetch("/api/auth/sync-password", {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({ newPassword }),
+        });
+      }
+    } catch {}
 
     setIsPasswordRecovery(false);
     // Clean up URL hash
