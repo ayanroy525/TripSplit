@@ -68,7 +68,28 @@ Minimum environment values:
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Supabase project used by the browser |
 | `ALLOW_LOCAL_STORE` | Set to `true` only for offline local development without a DB |
 
-Apply the SQL files in `supabase/migrations/` in order before starting the server. The app fails closed in production if the required secrets are missing.
+Migrations run on the direct connection (`POSTGRES_URL_NON_POOLING`, port 5432), while the API uses the pooled connection (`POSTGRES_URL`, port 6543).
+
+### Provision the database
+
+The base tables are created by `scripts/init-supabase-schema.ts`; the numbered migrations then add RLS, constraints, RPCs, triggers, and grants.
+
+```bash
+# Set the direct connection string (port 5432), then run from the repo root.
+export POSTGRES_URL_NON_POOLING="postgresql://postgres:...@db.<project-ref>.supabase.co:5432/postgres"
+
+# 1. Base tables
+npx tsx scripts/init-supabase-schema.ts
+
+# 2. Migrations, in order
+for f in supabase/migrations/*.sql; do
+  psql "$POSTGRES_URL_NON_POOLING" -v ON_ERROR_STOP=1 -f "$f"
+done
+```
+
+Migration `010_app_functions_and_grants.sql` is idempotent and safe to re-run against an existing project. It defines the login/profile RPCs that previously existed only in the hosted database and restores least-privilege API grants.
+
+The app fails closed in production if the required secrets are missing.
 
 ## Testing
 
@@ -91,7 +112,7 @@ npm run build   # type check + production bundle
 The app is designed for Vercel:
 
 1. Import the repository and set the environment variables above.
-2. Run the Supabase migrations against the production database.
+2. Provision the database on the direct connection: run `scripts/init-supabase-schema.ts`, then apply `supabase/migrations/*.sql` in order (see [Provision the database](#provision-the-database)).
 3. Deploy. The included `vercel.json` handles API rewrites, security headers, CSP, and the daily health-check cron.
 
 ---

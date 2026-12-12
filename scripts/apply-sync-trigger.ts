@@ -20,6 +20,7 @@ async function run() {
       RETURNS TRIGGER
       LANGUAGE plpgsql
       SECURITY DEFINER
+      SET search_path TO ''
       AS $$
       DECLARE
         v_trip_id TEXT;
