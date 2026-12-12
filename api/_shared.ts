@@ -396,8 +396,6 @@ export async function verifyBearerTokenAsync(token: string): Promise<{
         process.env.SUPABASE_PUBLISHABLE_KEY ||
         process.env.new_SUPABASE_ANON_KEY ||
         process.env.new_NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-        process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.new_SUPABASE_SERVICE_ROLE_KEY ||
         ""
       ).trim();
 
@@ -416,13 +414,59 @@ export async function verifyBearerTokenAsync(token: string): Promise<{
         if (res.ok) {
           const userData = await res.json();
           if (userData && userData.id) {
-            session = {
-              userId: userData.id,
-              email: userData.email || payloadRaw.email || "",
-              name: userData.user_metadata?.name || "",
-              iat: payloadRaw.iat || Math.floor(Date.now() / 1000),
-              exp: payloadRaw.exp || Math.floor(Date.now() / 1000) + 3600,
-            };
+            // Only accept Supabase Auth JWTs for users that already exist in the app's
+            // public.users table. This prevents arbitrary Supabase Auth signups from
+            // bypassing the app's registration/rate-limit controls.
+            let appUserId = String(userData.id);
+            let appEmail = String(userData.email || payloadRaw.email || "");
+            let appName = String(userData.user_metadata?.name || "");
+
+            if (pool) {
+              const uRes = await pool.query(
+                "SELECT id, email, name, COALESCE(token_version, 1) AS token_version FROM public.users WHERE id = $1 OR (email IS NOT NULL AND LOWER(TRIM(email)) = LOWER(TRIM($2))) LIMIT 1;",
+                [userData.id, appEmail]
+              );
+              const appUser = uRes.rows[0];
+              if (!appUser) {
+                return { session: null };
+              }
+              appUserId = String(appUser.id);
+              appEmail = String(appUser.email || appEmail);
+              appName = String(appUser.name || appName);
+              session = {
+                userId: appUserId,
+                email: appEmail,
+                name: appName,
+                iat: payloadRaw.iat || Math.floor(Date.now() / 1000),
+                exp: payloadRaw.exp || Math.floor(Date.now() / 1000) + 3600,
+                tokenVersion: Number(appUser.token_version ?? 1),
+              };
+            } else if (isLocalStoreAllowed()) {
+              const localStore = getLocalStore();
+              const appUser = localStore.users.find((u) => u.id === userData.id || (appEmail && String(u.email || "").toLowerCase().trim() === appEmail.toLowerCase().trim()));
+              if (!appUser) {
+                return { session: null };
+              }
+              session = {
+                userId: appUser.id,
+                email: appUser.email || appEmail,
+                name: appUser.name || appName,
+                iat: payloadRaw.iat || Math.floor(Date.now() / 1000),
+                exp: payloadRaw.exp || Math.floor(Date.now() / 1000) + 3600,
+                tokenVersion: Number((appUser as any).token_version ?? 1),
+              };
+            } else if (process.env.NODE_ENV === "production") {
+              return { session: null, dbError: true };
+            } else {
+              // Non-production without DB/local store: preserve prior behavior for dev.
+              session = {
+                userId: appUserId,
+                email: appEmail,
+                name: appName,
+                iat: payloadRaw.iat || Math.floor(Date.now() / 1000),
+                exp: payloadRaw.exp || Math.floor(Date.now() / 1000) + 3600,
+              };
+            }
           }
         }
       }
@@ -438,7 +482,12 @@ export async function verifyBearerTokenAsync(token: string): Promise<{
   if (pool) {
     try {
       const uRes = await pool.query("SELECT COALESCE(token_version, 1) AS token_version FROM public.users WHERE id = $1 LIMIT 1;", [session.userId]);
-      const currentVersion = Number(uRes.rows[0]?.token_version ?? 1);
+      const dbUser = uRes.rows[0];
+      if (!dbUser) {
+        // Session references a user that does not exist in the app database.
+        return { session: null, revoked: true };
+      }
+      const currentVersion = Number(dbUser.token_version ?? 1);
       if (tokenVersion < currentVersion) {
         return { session: null, revoked: true };
       }
@@ -455,7 +504,10 @@ export async function verifyBearerTokenAsync(token: string): Promise<{
   } else if (isLocalStoreAllowed()) {
     const localStore = getLocalStore();
     const localUser = localStore.users.find((u) => u.id === session!.userId);
-    const currentVersion = Number(localUser?.token_version ?? 1);
+    if (!localUser) {
+      return { session: null, revoked: true };
+    }
+    const currentVersion = Number((localUser as any).token_version ?? 1);
     if (tokenVersion < currentVersion) {
       return { session: null, revoked: true };
     }
@@ -977,9 +1029,12 @@ const SCRYPT_KEYLEN = 64;
 const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1 };
 
 // Fix 8: Hash passwords with Node crypto.scrypt and a per-user 16-byte random salt
+// Stronger than legacy (N=16384) while staying within Node's default scrypt memory cap.
+const SCRYPT_OPTIONS_STRONG = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+
 export function hashPasswordNode(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
-  const derivedKey = crypto.scryptSync(password, salt, SCRYPT_KEYLEN, SCRYPT_OPTIONS).toString("hex");
+  const derivedKey = crypto.scryptSync(password, salt, SCRYPT_KEYLEN, SCRYPT_OPTIONS_STRONG).toString("hex");
   return `scrypt$${salt}$${derivedKey}`;
 }
 
@@ -1009,16 +1064,15 @@ export function verifyPasswordMatchNode(
     try {
       const [, salt, storedHex] = parts;
       const storedBuf = Buffer.from(storedHex, "hex");
-      const derivedBuf = crypto.scryptSync(inputPassword, salt, storedBuf.length || SCRYPT_KEYLEN, SCRYPT_OPTIONS);
-      if (storedBuf.length !== derivedBuf.length) {
-        return { valid: false, needsRehash: false, method: "none" };
+      const keyLen = storedBuf.length || SCRYPT_KEYLEN;
+      // Try strong params first (new hashes), then legacy params (older hashes) and mark for rehash.
+      for (const opts of [SCRYPT_OPTIONS_STRONG, SCRYPT_OPTIONS]) {
+        const derivedBuf = crypto.scryptSync(inputPassword, salt, keyLen, opts);
+        if (storedBuf.length === derivedBuf.length && crypto.timingSafeEqual(storedBuf, derivedBuf)) {
+          return { valid: true, needsRehash: opts !== SCRYPT_OPTIONS_STRONG, method: "scrypt" };
+        }
       }
-      const match = crypto.timingSafeEqual(storedBuf, derivedBuf);
-      return {
-        valid: match,
-        needsRehash: false,
-        method: match ? "scrypt" : "none",
-      };
+      return { valid: false, needsRehash: false, method: "scrypt" };
     } catch {
       return { valid: false, needsRehash: false, method: "none" };
     }
