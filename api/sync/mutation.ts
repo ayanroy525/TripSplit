@@ -356,6 +356,9 @@ export default async function handler(req: any, res: any) {
       return sendJson(res, 503, { success: false, error: "Database unavailable" });
     }
     if (!authCheck.canAccess) {
+      if (authCheck.tripExists === false) {
+        return sendJson(res, 404, { success: false, error: "Trip not found" });
+      }
       logSecurityEvent("PERMISSION_DENIED", { scope: "sync_mutation", type, tripId, userId, ip: clientIp });
       return sendJson(res, 403, {
         success: false,

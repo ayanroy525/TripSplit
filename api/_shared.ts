@@ -816,6 +816,7 @@ export interface TripAuthCheck {
   canAccess: boolean;
   role?: string;
   dbError?: boolean;
+  tripExists?: boolean;
 }
 
 // Fix 3 & Fix 6: Fail closed on DB errors, require verified email/phone and exact last-10-digit phone equality
@@ -836,7 +837,7 @@ export async function checkTripAuthorization(
       );
       const trip = tripRes.rows[0];
       if (!trip) {
-        return { isOwner: false, isMember: false, canAccess: false };
+        return { isOwner: false, isMember: false, canAccess: false, tripExists: false };
       }
 
       const isOwner = trip.owner_id === userId;
@@ -903,7 +904,7 @@ export async function checkTripAuthorization(
   const store = getLocalStore();
   const trip = store.trips.find((t) => t.id === tripId);
   if (!trip) {
-    return { isOwner: false, isMember: false, canAccess: false };
+    return { isOwner: false, isMember: false, canAccess: false, tripExists: false };
   }
   const isOwner = trip.owner_id === userId || trip.ownerId === userId;
   if (isOwner) {

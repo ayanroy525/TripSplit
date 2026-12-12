@@ -114,6 +114,30 @@ export default async function handler(req: any, res: any) {
     if (!csrf.valid) {
       return sendJson(res, 403, { success: false, error: csrf.error || "CSRF validation failed" });
     }
+
+    // Best-effort server-side revocation: invalidate existing JWTs for this user.
+    // (Stateless cookies would otherwise remain valid until expiry.)
+    const authResult = await verifyAuthRequest(req).catch(() => null);
+    const userId = authResult?.authorized ? authResult.userId : undefined;
+    if (userId && dbPool) {
+      try {
+        await dbPool.query(
+          "UPDATE public.users SET token_version = COALESCE(token_version, 1) + 1, updated_at = NOW() WHERE id = $1;",
+          [userId]
+        );
+      } catch (err) {
+        console.error("Logout token revocation failed:", err);
+        // Still clear cookie to end the local session.
+      }
+    } else if (userId && !dbPool && isLocalStoreAllowed()) {
+      const store = getLocalStore();
+      const idx = store.users.findIndex((u) => u.id === userId);
+      if (idx >= 0) {
+        (store.users[idx] as any).token_version = Number((store.users[idx] as any).token_version || 1) + 1;
+        saveLocalStore(store);
+      }
+    }
+
     clearSessionCookie(res, req);
     return sendJson(res, 200, {
       success: true,
