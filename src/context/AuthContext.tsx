@@ -298,6 +298,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const resData = await response.json();
         if (response.ok && resData.success && resData.user) {
           const userAccount: UserAccount = resData.user;
+
+          // Server login is the source of truth (HttpOnly cookie). Drop any
+          // lingering Supabase browser session so getSession/onAuthStateChange
+          // cannot switch the UI back to a previously recovered account.
+          try {
+            await supabase.auth.signOut({ scope: "local" });
+          } catch {}
+
           persistUser(userAccount);
           setAccounts((prev) => [userAccount, ...prev.filter((a) => a.id !== userAccount.id)]);
 

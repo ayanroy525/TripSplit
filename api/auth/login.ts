@@ -278,10 +278,12 @@ export default async function handler(req: any, res: any) {
         usedPostgres = true;
       } catch (qErr: any) {
         if (qErr?.code === "42703") {
-          // Schema fallback when verification/token_version columns are not migrated yet: treat as unverified
+          // Schema fallback when verification columns are not migrated yet: treat
+          // as unverified, but never lose the real token_version or a freshly
+          // rotated session would be rejected as revoked on the next request.
           const fallbackQuery = `
             SELECT id, email, name, phone, avatar_color, avatar_url, bio, password_hash,
-                   1 AS token_version,
+                   COALESCE(token_version, 1) AS token_version,
                    false AS email_verified,
                    false AS phone_verified,
                    created_at
