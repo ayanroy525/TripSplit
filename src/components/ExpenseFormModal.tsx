@@ -31,6 +31,7 @@ import {
 import { Avatar, ModalShell } from "./Atoms";
 import { getCategoryMeta } from "../utils/constants";
 import { createSubmitLock, getOrCreateStableId } from "../utils/doubleSubmitGuard";
+import { getExpenseParticipantError } from "../utils/expenseValidation";
 
 interface ExpenseFormModalProps {
   members: Member[];
@@ -305,8 +306,9 @@ export function ExpenseFormModal({
       failValidation("Please enter a valid expense amount greater than 0."); return;
     }
 
-    if (participants.length === 0) {
-      failValidation("Please select at least 1 participant to split this bill."); return;
+    const participantError = getExpenseParticipantError(participants);
+    if (participantError) {
+      failValidation(participantError); return;
     }
 
     // Payer Validation
