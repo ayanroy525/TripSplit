@@ -269,9 +269,6 @@ export interface NotificationPreferences {
   soundEnabled: boolean;
   notifyOnExpense: boolean;
   notifyOnSettlement: boolean;
-  notifyOnMember: boolean;
-  notifyOnReminder?: boolean;
-  notifyOnCompletion: boolean;
 }
 
 export interface WhatsAppNotificationPayload {

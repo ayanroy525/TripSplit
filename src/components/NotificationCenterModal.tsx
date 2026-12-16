@@ -839,30 +839,26 @@ export function NotificationCenterModal({
                   className="text-xs font-bold tracking-tight"
                   style={{ color: "var(--c-ink, #F8FAFC)" }}
                 >
-                  Trigger Notifications For
+                  Activity Alerts
                 </h4>
+                <p
+                  className="text-[11px] -mt-1"
+                  style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                >
+                  Choose which trip events create alerts for you.
+                </p>
 
                 <div className="space-y-2">
                   {[
                     {
                       key: "notifyOnExpense" as const,
                       label: "Expenses Added & Edited",
-                      desc: "When participants add or adjust trip spending",
+                      desc: "When you add or adjust trip spending",
                     },
                     {
                       key: "notifyOnSettlement" as const,
                       label: "Payments & Settlements",
-                      desc: "When money is transferred or confirmed",
-                    },
-                    {
-                      key: "notifyOnMember" as const,
-                      label: "Trip Member Updates",
-                      desc: "When members join or change details",
-                    },
-                    {
-                      key: "notifyOnReminder" as const,
-                      label: "Payment Reminders & Nudges",
-                      desc: "When a debt reminder is requested",
+                      desc: "When you record or confirm a payment",
                     },
                   ].map((item) => (
                     <label

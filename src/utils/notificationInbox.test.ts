@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   cleanStoredNotifications,
   isDuplicateNotification,
+  isNotificationEnabledByPreferences,
   MAX_NOTIFICATIONS,
 } from "../context/NotificationContext";
 import { AppNotification } from "../types";
@@ -68,6 +69,24 @@ describe("Notification inbox hygiene", () => {
       })
     );
     expect(cleanStoredNotifications(raw, "Ayan")).toHaveLength(MAX_NOTIFICATIONS);
+  });
+
+  it("preference toggles gate only categories the app actually emits", () => {
+    const prefs = {
+      browserPush: false,
+      inAppToasts: false,
+      soundEnabled: false,
+      notifyOnExpense: false,
+      notifyOnSettlement: false,
+    };
+    expect(isNotificationEnabledByPreferences(prefs, "expense_added")).toBe(false);
+    expect(isNotificationEnabledByPreferences(prefs, "expense_updated")).toBe(false);
+    expect(isNotificationEnabledByPreferences(prefs, "payment_recorded")).toBe(false);
+    expect(isNotificationEnabledByPreferences(prefs, "settlement_confirmed")).toBe(false);
+    // No toggles exist for these: the app never emits them via notify().
+    expect(isNotificationEnabledByPreferences(prefs, "member_joined")).toBe(true);
+    expect(isNotificationEnabledByPreferences(prefs, "debt_reminder")).toBe(true);
+    expect(isNotificationEnabledByPreferences(prefs, "system")).toBe(true);
   });
 
   it("isDuplicateNotification matches relatedId+type or identical content", () => {

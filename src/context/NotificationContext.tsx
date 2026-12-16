@@ -72,10 +72,24 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   soundEnabled: true,
   notifyOnExpense: true,
   notifyOnSettlement: true,
-  notifyOnMember: true,
-  notifyOnReminder: true,
-  notifyOnCompletion: true,
 };
+
+/**
+ * The only event categories that ever produce a notification in this app
+ * are expenses and settlements. Member changes and debt reminders are
+ * handled by the member/invite and WhatsApp flows, not by `notify()`, so
+ * exposing toggles for them would be decorative UI with no effect.
+ */
+export function isNotificationEnabledByPreferences(
+  preferences: NotificationPreferences,
+  type: NotificationType
+): boolean {
+  if (type.startsWith("expense")) return preferences.notifyOnExpense;
+  if (type.startsWith("payment") || type.startsWith("settlement")) {
+    return preferences.notifyOnSettlement;
+  }
+  return true;
+}
 
 /**
  * True when an identical notification already exists in the inbox.
@@ -265,12 +279,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const notify = useCallback(
     (payload: NotifyPayload) => {
       // Check user preferences filter
-      if (
-        (payload.type.startsWith("expense") && !preferences.notifyOnExpense) ||
-        (payload.type.startsWith("payment") && !preferences.notifyOnSettlement) ||
-        (payload.type.startsWith("member") && !preferences.notifyOnMember) ||
-        (payload.type === "debt_reminder" && !preferences.notifyOnReminder)
-      ) {
+      if (!isNotificationEnabledByPreferences(preferences, payload.type)) {
         return;
       }
 
