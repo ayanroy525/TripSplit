@@ -228,16 +228,6 @@ async function handler(req: any, res: any) {
     return sendJson(res, 403, { success: false, error: loginCsrf.error || "CSRF validation failed" });
   }
 
-  const ipRate = await checkRateLimit(`login_ip_${clientIp}`, 10, 5 * 60 * 1000);
-  if (!ipRate.allowed) {
-    logSecurityEvent("RATE_LIMIT_EXCEEDED", { scope: "login_ip", ip: clientIp });
-    return sendRateLimitExceeded(
-      res,
-      ipRate.retryAfterSec,
-      `Too many login attempts. Please try again in ${Math.ceil(ipRate.retryAfterSec / 60)} minutes.`
-    );
-  }
-
   const rawIdentifier = body?.emailOrPhone ?? body?.identifier ?? body?.email ?? body?.phone;
   const rawPassword = body?.password;
 
@@ -261,7 +251,20 @@ async function handler(req: any, res: any) {
   const trimmedLower = rawInput.toLowerCase();
 
   const accountKey = `login_acc_${trimmedLower || cleanDigits}`;
-  const accountRate = await checkRateLimit(accountKey, 5, 5 * 60 * 1000);
+  // Run both rate-limit counters in parallel (independent DB upserts) to
+  // save a sequential round-trip on every login attempt.
+  const [ipRate, accountRate] = await Promise.all([
+    checkRateLimit(`login_ip_${clientIp}`, 10, 5 * 60 * 1000),
+    checkRateLimit(accountKey, 5, 5 * 60 * 1000),
+  ]);
+  if (!ipRate.allowed) {
+    logSecurityEvent("RATE_LIMIT_EXCEEDED", { scope: "login_ip", ip: clientIp });
+    return sendRateLimitExceeded(
+      res,
+      ipRate.retryAfterSec,
+      `Too many login attempts. Please try again in ${Math.ceil(ipRate.retryAfterSec / 60)} minutes.`
+    );
+  }
   if (!accountRate.allowed) {
     logSecurityEvent("RATE_LIMIT_EXCEEDED", {
       scope: "login_account",

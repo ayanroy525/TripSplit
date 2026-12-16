@@ -45,6 +45,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   // Reset password state
   const [resetEmail, setResetEmail] = useState("");
   const [isResetting, setIsResetting] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [resetSuccessMsg, setResetSuccessMsg] = useState<string | null>(null);
   const [resetErrorDetails, setResetErrorDetails] = useState<{
     code?: string;
@@ -66,13 +67,19 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoggingIn) return;
     setError(null);
+    setIsLoggingIn(true);
 
-    const result = await login(loginEmail, loginPassword);
-    if (!result.success) {
-      setError(result.error || "Failed to log in");
-    } else if (onSuccess) {
-      onSuccess();
+    try {
+      const result = await login(loginEmail, loginPassword);
+      if (!result.success) {
+        setError(result.error || "Failed to log in");
+      } else if (onSuccess) {
+        onSuccess();
+      }
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
@@ -868,7 +875,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 <button
                   id="btn-submit-login"
                   type="submit"
-                  className="hover:brightness-105 active:scale-[0.99] transition-all"
+                  disabled={isLoggingIn}
+                  className="hover:brightness-105 active:scale-[0.99] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                   style={{
                     marginTop: 8,
                     background: "linear-gradient(135deg, #E5850B 0%, #C26A05 100%)",
@@ -887,7 +895,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   }}
                 >
                   <LogIn size={16} />
-                  <span>Log In to Account</span>
+                  <span>{isLoggingIn ? "Logging in..." : "Log In to Account"}</span>
                 </button>
               </form>
             )}
