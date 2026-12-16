@@ -237,10 +237,10 @@ export function MemberManagementModal({
           })}
         </div>
 
-        {/* Add Member Toggle / Form: Only Admins and Participants can add/invite. Viewers CANNOT. */}
-        {!isViewer && (
+        {/* Add Member Manually: trip admins only. Invite-by-code stays available to participants. */}
+        {(isAdmin || !isViewer) && (
           <>
-            {showAddForm ? (
+            {isAdmin && showAddForm ? (
               <div className="bg-[var(--c-paperDark)] border border-[var(--c-line)] rounded-xl p-4 flex flex-col gap-3.5">
                 <div className="text-xs font-bold uppercase tracking-wider text-[var(--c-inkSoft)]">
                   Add New Member
@@ -335,14 +335,16 @@ export function MemberManagementModal({
               </div>
             ) : (
               <div className="flex items-center gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddForm(true)}
-                  className="flex-1 py-2.5 px-4 text-xs font-semibold text-[var(--c-ink)] bg-[var(--c-lineSoft)] hover:bg-[var(--c-line)] border border-[var(--c-line)] rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <UserPlus size={15} />
-                  <span>Add Member Manually</span>
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddForm(true)}
+                    className="flex-1 py-2.5 px-4 text-xs font-semibold text-[var(--c-ink)] bg-[var(--c-lineSoft)] hover:bg-[var(--c-line)] border border-[var(--c-line)] rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <UserPlus size={15} />
+                    <span>Add Member Manually</span>
+                  </button>
+                )}
 
                 {onOpenInvite && (
                   <button
@@ -351,12 +353,17 @@ export function MemberManagementModal({
                       onClose();
                       onOpenInvite();
                     }}
-                    className="py-2.5 px-4 text-xs font-semibold text-[var(--c-teal-contrast-text)] bg-[var(--c-teal)] hover:bg-[var(--c-tealDark)] rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                    className="flex-1 py-2.5 px-4 text-xs font-semibold text-[var(--c-teal-contrast-text)] bg-[var(--c-teal)] hover:bg-[var(--c-tealDark)] rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
                   >
                     <span>Invite Friends</span>
                   </button>
                 )}
               </div>
+            )}
+            {!isAdmin && (
+              <p className="text-[11px] text-[var(--c-inkSoft)]">
+                Only trip admins can add members manually. Share the invite link so others can join with their own account.
+              </p>
             )}
           </>
         )}

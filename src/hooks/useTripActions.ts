@@ -360,8 +360,8 @@ export function useTripActions({
     const perms = getTripPermissions(trip, currentUser, authUser?.id);
     const isEdit = trip.members.some((m) => m.id === member.id);
 
-    if (!isEdit && !perms.canInviteMember) {
-      showAlertToast("Permission Denied: Viewers cannot invite members.");
+    if (!isEdit && !perms.canAddManualMember) {
+      showAlertToast("Permission Denied: Only trip admins can add members manually.");
       return false;
     }
 

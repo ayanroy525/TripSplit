@@ -94,6 +94,7 @@ export interface TripPermissions {
 
   // Member & Invitation Permissions
   canInviteMember: boolean;
+  canAddManualMember: boolean;
   canRemoveMember: (targetMemberId: string) => boolean;
   canChangeRole: boolean;
 
@@ -161,10 +162,11 @@ export function getTripPermissions(
     },
 
     // Member permissions:
-    // Admin: can invite, remove members, change roles.
-    // Participant: can invite, cannot remove, cannot change roles.
+    // Admin: can invite, add members manually, remove members, change roles.
+    // Participant: can invite (share code), cannot add manually/remove/change roles.
     // Viewer: cannot invite, cannot remove, cannot change roles.
     canInviteMember: isAdmin || isParticipant,
+    canAddManualMember: isAdmin,
     canRemoveMember: (targetMemberId: string) => {
       if (!isAdmin) return false;
       // Cannot remove the trip owner

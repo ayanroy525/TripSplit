@@ -1729,8 +1729,14 @@ async function handler(req: any, res: any) {
             );
             let existingMember = existingRes.rows[0] || null;
 
-            if (!isTripAdmin && !existingMember) {
+            if (
+              !isTripAdmin &&
+              !existingMember &&
+              (resolvedUserId === userId || desiredMemId === userId)
+            ) {
               // A non-admin may be updating their own row using a stale/colliding id.
+              // Only when the request actually targets their own account — otherwise
+              // this is a manual add of someone new, which is admin-only below.
               const ownRes = await dbPool.query(
                 "SELECT id, user_id, role FROM public.trip_members WHERE trip_id = $1 AND user_id = $2 LIMIT 1;",
                 [tripId, userId]
@@ -1759,21 +1765,19 @@ async function handler(req: any, res: any) {
                 // Prevent privilege escalation / row hijacking: non-admins cannot rebind identity or role.
                 resolvedUserId = String(existingMember.user_id || existingMember.id || userId);
               } else {
-                // Non-admins may only create their own membership record.
-                if (resolvedUserId !== userId && desiredMemId !== userId) {
-                  logSecurityEvent("PERMISSION_DENIED", {
-                    scope: "create-other-member",
-                    userId,
-                    tripId,
-                    memberId: desiredMemId,
-                    ip: clientIp,
-                  });
-                  return sendJson(res, 403, {
-                    success: false,
-                    error: "Access denied: Only trip admins can add other members.",
-                  });
-                }
-                resolvedUserId = userId;
+                // Creating a new member row (manual add) is admin-only. Non-admins
+                // may only update their existing row (handled above).
+                logSecurityEvent("PERMISSION_DENIED", {
+                  scope: "create-member-non-admin",
+                  userId,
+                  tripId,
+                  memberId: desiredMemId,
+                  ip: clientIp,
+                });
+                return sendJson(res, 403, {
+                  success: false,
+                  error: "Access denied: Only trip admins can add members manually.",
+                });
               }
             }
 
@@ -1910,7 +1914,11 @@ async function handler(req: any, res: any) {
         const store = getLocalStore();
         let exactIdx = store.trip_members.findIndex((m: any) => m.id === desiredMemId && m.trip_id === tripId);
         let existing = exactIdx >= 0 ? store.trip_members[exactIdx] : null;
-        if (!isTripAdmin && !existing) {
+        if (
+          !isTripAdmin &&
+          !existing &&
+          (resolvedUserId === userId || desiredMemId === userId)
+        ) {
           const ownIdx = store.trip_members.findIndex(
             (m: any) => m.trip_id === tripId && m.user_id === userId
           );
@@ -1937,13 +1945,17 @@ async function handler(req: any, res: any) {
             }
             resolvedUserId = String(existing.user_id || existing.id || userId);
           } else {
-            if (resolvedUserId !== userId && desiredMemId !== userId) {
-              return sendJson(res, 403, {
-                success: false,
-                error: "Access denied: Only trip admins can add other members.",
-              });
-            }
-            resolvedUserId = userId;
+            logSecurityEvent("PERMISSION_DENIED", {
+              scope: "create-member-non-admin-local",
+              userId,
+              tripId,
+              memberId: desiredMemId,
+              ip: clientIp,
+            });
+            return sendJson(res, 403, {
+              success: false,
+              error: "Access denied: Only trip admins can add members manually.",
+            });
           }
         }
         if (isTripAdmin && !member.userId && !member.user_id && existing?.user_id) {

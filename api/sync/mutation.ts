@@ -829,7 +829,11 @@ async function handler(req: any, res: any) {
             [desiredMemId, tripId]
           );
           let existingMember = existingRes.rows[0] || null;
-          if (!isTripAdmin && !existingMember) {
+          if (
+            !isTripAdmin &&
+            !existingMember &&
+            (requestedUserId === userId || desiredMemId === userId)
+          ) {
             const ownRes = await dbPool.query(
               "SELECT id, user_id, role FROM public.trip_members WHERE trip_id = $1 AND user_id = $2 LIMIT 1;",
               [tripId, userId]
@@ -854,16 +858,16 @@ async function handler(req: any, res: any) {
                   error: "Access denied: You can only edit your own member profile.",
                 });
               }
-            } else if (requestedUserId !== userId && desiredMemId !== userId) {
+            } else {
               logSecurityEvent("PERMISSION_DENIED", {
-                scope: "sync-create-other-member",
+                scope: "sync-create-member-non-admin",
                 userId,
                 tripId,
                 memberId: desiredMemId,
               });
               return sendJson(res, 403, {
                 success: false,
-                error: "Access denied: Only trip admins can add other members.",
+                error: "Access denied: Only trip admins can add members manually.",
               });
             }
           }
@@ -1356,16 +1360,16 @@ async function handler(req: any, res: any) {
             error: "Access denied: You can only edit your own member profile.",
           });
         }
-      } else if (requestedUserId !== userId && desiredMemId !== userId) {
+      } else {
         logSecurityEvent("PERMISSION_DENIED", {
-          scope: "sync-create-other-member",
+          scope: "sync-create-member-non-admin",
           userId,
           tripId,
           memberId: desiredMemId,
         });
         return sendJson(res, 403, {
           success: false,
-          error: "Access denied: Only trip admins can add other members.",
+          error: "Access denied: Only trip admins can add members manually.",
         });
       }
     }

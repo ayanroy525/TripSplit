@@ -968,4 +968,147 @@ describe("Member visibility regression tests", () => {
     expect(dbMembers.find((m) => m.id === "u_db_joiner")?.trip_id).toBe("trip_joiner_home");
     expect(dbTrip.member_user_ids).toContain("u_db_joiner");
   });
+
+  it("manual add member is admin-only via member POST (participant 403, admin 200, own-row edit still allowed)", async () => {
+    await createTripAs(OWNER_ID, "owner@example.com", "Owner A", {
+      id: "trip_admin_add",
+      title: "Admin Add Trip",
+      ownerId: OWNER_ID,
+      ownerName: "Owner A",
+      inviteCode: "TRIP-ADMINADD",
+      members: [
+        { id: OWNER_ID, userId: OWNER_ID, name: "Owner A", role: "owner", status: "active" },
+        { id: OTHER_ID, userId: OTHER_ID, name: "Other B", role: "participant", status: "active" },
+      ],
+    });
+
+    // Participant tries to manually add someone else -> 403, nothing persisted
+    const participantAddRes = createMockRes();
+    await tripHandler(
+      createMockReq({
+        method: "POST",
+        url: "/api/trips/trip_admin_add/trip_members",
+        headers: authCookie(OTHER_ID, "other@example.com", "Other B"),
+        body: { id: "m_manual_new", userId: "m_manual_new", name: "Manual New", role: "participant", status: "active" },
+      }),
+      participantAddRes
+    );
+    expect(participantAddRes._status).toBe(403);
+    expect(participantAddRes._body?.error).toMatch(/Only trip admins can add members manually/);
+    expect(
+      getLocalStore().trip_members.some((m: any) => m.id === "m_manual_new")
+    ).toBe(false);
+
+    // Participant with NO existing member row in a trip (only listed in
+    // member_user_ids) tries to create their own new row via manual add -> 403
+    await createTripAs(OWNER_ID, "owner@example.com", "Owner A", {
+      id: "trip_admin_add_norow",
+      title: "No Row Trip",
+      ownerId: OWNER_ID,
+      ownerName: "Owner A",
+      inviteCode: "TRIP-NOROW111",
+      memberUserIds: [OWNER_ID, OTHER_ID],
+      members: [
+        { id: OWNER_ID, userId: OWNER_ID, name: "Owner A", role: "owner", status: "active" },
+      ],
+    });
+    const ownCreateRes = createMockRes();
+    await tripHandler(
+      createMockReq({
+        method: "POST",
+        url: "/api/trips/trip_admin_add_norow/trip_members",
+        headers: authCookie(OTHER_ID, "other@example.com", "Other B"),
+        body: { id: "m_own_new_row", userId: OTHER_ID, name: "Other B Clone", role: "participant", status: "active" },
+      }),
+      ownCreateRes
+    );
+    expect(ownCreateRes._status).toBe(403);
+    expect(
+      getLocalStore().trip_members.some((m: any) => m.id === "m_own_new_row")
+    ).toBe(false);
+
+    // Participant editing their EXISTING row still works
+    const ownEditRes = createMockRes();
+    await tripHandler(
+      createMockReq({
+        method: "PUT",
+        url: `/api/trips/trip_admin_add/trip_members/${OTHER_ID}`,
+        headers: authCookie(OTHER_ID, "other@example.com", "Other B"),
+        body: { id: OTHER_ID, userId: OTHER_ID, name: "Other B Updated", role: "participant", phone: "+919999999999" },
+      }),
+      ownEditRes
+    );
+    expect(ownEditRes._status).toBe(200);
+    expect(
+      getLocalStore().trip_members.find((m: any) => m.trip_id === "trip_admin_add" && m.user_id === OTHER_ID)?.name
+    ).toBe("Other B Updated");
+
+    // Admin manually adds a new member -> 200 and visible
+    const adminAddRes = createMockRes();
+    await tripHandler(
+      createMockReq({
+        method: "POST",
+        url: "/api/trips/trip_admin_add/trip_members",
+        headers: authCookie(OWNER_ID, "owner@example.com", "Owner A"),
+        body: { id: "m_admin_added", userId: "m_admin_added", name: "Admin Added", role: "participant", phone: "+918888888888", status: "active" },
+      }),
+      adminAddRes
+    );
+    expect(adminAddRes._status).toBe(200);
+    expect(
+      getLocalStore().trip_members.some((m: any) => m.trip_id === "trip_admin_add" && m.name === "Admin Added")
+    ).toBe(true);
+  });
+
+  it("manual add member is admin-only via sync SAVE_MEMBER (participant 403, admin 200)", async () => {
+    await createTripAs(OWNER_ID, "owner@example.com", "Owner A", {
+      id: "trip_sync_admin_add",
+      title: "Sync Admin Add Trip",
+      ownerId: OWNER_ID,
+      ownerName: "Owner A",
+      inviteCode: "TRIP-SYNCADD1",
+      members: [
+        { id: OWNER_ID, userId: OWNER_ID, name: "Owner A", role: "owner", status: "active" },
+        { id: OTHER_ID, userId: OTHER_ID, name: "Other B", role: "participant", status: "active" },
+      ],
+    });
+
+    const participantRes = createMockRes();
+    await syncMutationHandler(
+      createMockReq({
+        method: "POST",
+        url: "/api/sync/mutation",
+        headers: authCookie(OTHER_ID, "other@example.com", "Other B"),
+        body: {
+          type: "SAVE_MEMBER",
+          tripId: "trip_sync_admin_add",
+          payload: { id: "m_sync_manual", userId: "m_sync_manual", name: "Sync Manual", role: "participant" },
+        },
+      }),
+      participantRes
+    );
+    expect(participantRes._status).toBe(403);
+    expect(
+      getLocalStore().trip_members.some((m: any) => m.id === "m_sync_manual")
+    ).toBe(false);
+
+    const adminRes = createMockRes();
+    await syncMutationHandler(
+      createMockReq({
+        method: "POST",
+        url: "/api/sync/mutation",
+        headers: authCookie(OWNER_ID, "owner@example.com", "Owner A"),
+        body: {
+          type: "SAVE_MEMBER",
+          tripId: "trip_sync_admin_add",
+          payload: { id: "m_sync_admin", userId: "m_sync_admin", name: "Sync Admin Added", role: "participant" },
+        },
+      }),
+      adminRes
+    );
+    expect(adminRes._status).toBe(200);
+    expect(
+      getLocalStore().trip_members.some((m: any) => m.trip_id === "trip_sync_admin_add" && m.name === "Sync Admin Added")
+    ).toBe(true);
+  });
 });
