@@ -30,8 +30,8 @@ export async function processTelegramUpdate(
       const senderId = cb?.from?.id;
       const messageId = message?.message_id;
 
-      // Authorization guard: verify sender matches authorized admin chat
-      if (config.chatId && (String(chatId) !== String(config.chatId) && String(senderId) !== String(config.chatId))) {
+      // Authorization guard: fail closed. Require a configured admin chat and a matching sender/chat.
+      if (!config.chatId || (String(chatId) !== String(config.chatId) && String(senderId) !== String(config.chatId))) {
         console.warn(`[Telegram] Unauthorized callback attempt from sender ${senderId} / chat ${chatId}`);
         await answerCallbackQuery(callbackId, "⛔ Access Denied: You are not an authorized administrator.", true);
         return { success: false, error: "Unauthorized Telegram user" };
@@ -93,7 +93,7 @@ export async function processTelegramUpdate(
         cleanCmd.startsWith("test") ||
         cleanCmd.startsWith("diag")
       ) {
-        if (config.chatId && String(chatId) !== String(config.chatId)) {
+        if (!config.chatId || String(chatId) !== String(config.chatId)) {
           await sendTelegramMessage("⛔ <b>Access Denied</b>\n\nYou are not authorized to view TripSplit system diagnostics.", {
             customChatId: String(chatId),
           });
