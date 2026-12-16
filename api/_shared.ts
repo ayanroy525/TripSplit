@@ -16,6 +16,23 @@ const rawConn = (
   ""
 ).replace(/\?.*$/, "");
 
+// Supabase's Supavisor session pooler is capped at 15 clients and is not
+// serverless-friendly when each lambda instance keeps its own pool. Route
+// pooler URLs through transaction mode (port 6543) when possible.
+function normalizePoolConnectionString(conn: string): string {
+  if (!conn) return conn;
+  return conn.replace(
+    /(\.pooler\.supabase\.com)(?::5432)?(?=\/)/i,
+    "$1:6543"
+  );
+}
+
+const poolConn = normalizePoolConnectionString(rawConn);
+const isRemoteDatabase =
+  Boolean(poolConn) &&
+  !poolConn.includes("localhost") &&
+  !poolConn.includes("127.0.0.1");
+
 export const SUPABASE_ROOT_CA = `-----BEGIN CERTIFICATE-----
 MIIDxDCCAqygAwIBAgIUbLxMod62P2ktCiAkxnKJwtE9VPYwDQYJKoZIhvcNAQEL
 BQAwazELMAkGA1UEBhMCVVMxEDAOBgNVBAgMB0RlbHdhcmUxEzARBgNVBAcMCk5l
@@ -59,13 +76,13 @@ export function getDatabaseSslConfig(): boolean | { rejectUnauthorized: boolean;
 }
 
 // Fix 3 & testing isolation: allow swapping the active Postgres pool in unit/acceptance tests without touching live DBs
-export let pool: Pool | null = rawConn
+export let pool: Pool | null = poolConn
   ? new Pool({
-      connectionString: rawConn,
+      connectionString: poolConn,
       ssl: getDatabaseSslConfig(),
-      max: 6,
-      min: 1,
-      idleTimeoutMillis: 60000,
+      max: isRemoteDatabase ? 3 : 6,
+      min: 0,
+      idleTimeoutMillis: isRemoteDatabase ? 10000 : 60000,
       connectionTimeoutMillis: 15000,
       keepAlive: true,
       keepAliveInitialDelayMillis: 10000,
@@ -86,7 +103,7 @@ export function resetPoolForTesting(): void {
   pool = defaultPool;
 }
 
-if (pool) {
+if (pool && !isRemoteDatabase) {
   setInterval(async () => {
     try {
       await pool?.query("SELECT 1;");
