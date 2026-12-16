@@ -29,6 +29,7 @@ import {
   amountSchema,
   splitMethodSchema,
   currencySchema,
+  withSentry,
 } from "../_shared.js";
 
 const tripStatusAllowlist = new Set(["ACTIVE", "SETTLED", "ARCHIVED", "COMPLETED", "PLANNING", "active", "settled", "archived"]);
@@ -451,7 +452,7 @@ function isPaymentPayloadOwnedByUser(payload: any, userId: string): boolean {
   return candidates.some((v: string) => v === userId);
 }
 
-export default async function handler(req: any, res: any) {
+async function handler(req: any, res: any) {
   setCorsHeaders(res, req);
   if (req.method === "OPTIONS") {
     res.statusCode = 204;
@@ -2304,3 +2305,5 @@ export default async function handler(req: any, res: any) {
     },
   });
 }
+
+export default withSentry(handler);

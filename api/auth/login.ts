@@ -22,6 +22,7 @@ import {
   sendRateLimitExceeded,
   getClientIp,
   logSecurityEvent,
+  withSentry,
 } from "../_shared.js";
 
 function getSupabaseAuthConfig(): { url: string; anonKey: string } {
@@ -79,7 +80,7 @@ async function trySupabasePasswordAuth(
   return null;
 }
 
-export default async function handler(req: any, res: any) {
+async function handler(req: any, res: any) {
   setCorsHeaders(res, req);
 
   if (req.method === "OPTIONS") {
@@ -556,3 +557,5 @@ export default async function handler(req: any, res: any) {
   setSessionCookie(res, sessionToken, req);
   return sendJson(res, 200, { success: true, user: userAccount });
 }
+
+export default withSentry(handler);

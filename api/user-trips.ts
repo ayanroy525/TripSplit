@@ -5,10 +5,11 @@ import {
   setCorsHeaders,
   sendJson,
   getFullTripsForUser,
+  withSentry,
 } from "./_shared.js";
 import type { ApiRequest, ApiResponse, DbRecord, DbTripChildRow } from "./_types.js";
 
-export default async function handler(req: ApiRequest, res: ApiResponse) {
+async function handler(req: ApiRequest, res: ApiResponse) {
   setCorsHeaders(res, req);
   if (req.method === "OPTIONS") {
     res.statusCode = 204;
@@ -148,3 +149,5 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return sendJson(res, 503, { success: false, error: "Database unavailable" });
   }
 }
+
+export default withSentry(handler);

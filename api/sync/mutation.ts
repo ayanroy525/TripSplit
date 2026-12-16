@@ -23,6 +23,7 @@ import {
   amountSchema,
   splitMethodSchema,
   currencySchema,
+  withSentry,
 } from "../_shared.js";
 
 // Fix 1: Strict Zod schemas and field allow-lists per mutation type
@@ -322,7 +323,7 @@ function isPaymentPayloadOwnedByUser(payload: any, userId: string): boolean {
   return candidates.some((v: string) => v === userId);
 }
 
-export default async function handler(req: any, res: any) {
+async function handler(req: any, res: any) {
   setCorsHeaders(res, req);
   if (req.method === "OPTIONS") {
     res.statusCode = 204;
@@ -1517,3 +1518,5 @@ export default async function handler(req: any, res: any) {
 
   return sendJson(res, 200, { success: true, processedVia: "local_store" });
 }
+
+export default withSentry(handler);
