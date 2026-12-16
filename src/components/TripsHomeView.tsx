@@ -97,7 +97,8 @@ export function TripsHomeView({
       };
 
       setNewTripName("");
-      await onCreateTrip(newTrip);
+      const result = await onCreateTrip(newTrip);
+      if (result === false) return;
       onEnterTrip(newTrip.id);
     } finally {
       setIsCreating(false);

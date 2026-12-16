@@ -12,7 +12,7 @@ interface TripsHubModalProps {
   trips: Trip[];
   activeTripId: string;
   onSelectTrip: (tripId: string) => void;
-  onCreateTrip: (newTrip: Trip) => void;
+  onCreateTrip: (newTrip: Trip) => Promise<boolean | void> | boolean | void;
   onDeleteTrip: (tripId: string) => void;
   onOpenJoinModal?: () => void;
   onClose: () => void;

@@ -683,10 +683,12 @@ export default function App() {
               setIsTripsHubModalOpen(false);
             }}
             onCreateTrip={async (newTrip) => {
-              await handleCreateTrip(newTrip);
+              const ok = await handleCreateTrip(newTrip);
+              if (!ok) return false;
               setIsInsideTrip(true);
               setActiveTab("home");
               setIsTripsHubModalOpen(false);
+              return true;
             }}
             onDeleteTrip={handleDeleteTrip}
             onOpenJoinModal={() => {

@@ -7,7 +7,7 @@ import { isValidWhatsAppPhone } from "../../utils/whatsappNotifications";
 
 interface CreateTripFormProps {
   authUser: UserAccount | null;
-  onCreateTrip: (newTrip: Trip) => void;
+  onCreateTrip: (newTrip: Trip) => Promise<boolean | void> | boolean | void;
   onCancel: () => void;
   onClose: () => void;
 }
@@ -77,7 +77,7 @@ export function CreateTripForm({
     );
   };
 
-  const handleCreateSubmit = (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError("");
 
@@ -174,7 +174,8 @@ export function CreateTripForm({
       createdAt: new Date().toISOString(),
     };
 
-    onCreateTrip(newTrip);
+    const result = await onCreateTrip(newTrip);
+    if (result === false) return;
     onClose();
   };
 

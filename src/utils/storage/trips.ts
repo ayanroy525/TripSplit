@@ -6,6 +6,16 @@ import {
   handleApiUnauthorized,
   notifyTripMutated,
 } from "../offlineSync";
+
+async function readApiError(res: any, fallback: string): Promise<string> {
+  try {
+    const data = await res.json();
+    if (data && typeof data.error === "string" && data.error.trim()) {
+      return data.error.trim();
+    }
+  } catch {}
+  return fallback;
+}
 import {
   ServerTripPayload,
   mapServerTripToClientTrip,
@@ -25,30 +35,34 @@ export interface InviteTripPreview {
 export async function saveTripToDatabase(trip: Trip): Promise<void> {
   if (!trip || !trip.id) return;
 
+  let res: any;
   try {
-    const res = await fetch(getApiUrl("/api/trips"), {
+    res = await fetch(getApiUrl("/api/trips"), {
       method: "POST",
       credentials: "include",
       headers: getAuthHeaders(true),
       body: JSON.stringify(trip),
     });
-
-    if (handleApiUnauthorized(res)) {
-      return;
-    }
-
-    if (!res.ok) {
-      if (res.status >= 500) {
-        enqueueMutation("SAVE_TRIP_SNAPSHOT", trip.id, trip);
-      }
-      return;
-    }
-
-    notifyTripMutated(trip.id);
   } catch (err) {
     console.warn("Network error saving trip to server API, queueing offline mutation:", err);
     enqueueMutation("SAVE_TRIP_SNAPSHOT", trip.id, trip);
+    throw new Error("Network error while saving trip. Please check your connection and try again.");
   }
+
+  if (handleApiUnauthorized(res)) {
+    const message = await readApiError(res, "Your session has expired. Please log in again.");
+    throw new Error(message);
+  }
+
+  if (!res.ok) {
+    const message = await readApiError(res, `Failed to save trip (HTTP ${res.status}).`);
+    if (res.status >= 500) {
+      enqueueMutation("SAVE_TRIP_SNAPSHOT", trip.id, trip);
+    }
+    throw new Error(message);
+  }
+
+  notifyTripMutated(trip.id);
 }
 
 export const saveTripToFirestore = saveTripToDatabase;

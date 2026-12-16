@@ -14,12 +14,20 @@ dotenv.config({ path: [".env.local", ".env"] });
 describe("Transaction Safety & Atomic Postgres RPC Stored Procedures", () => {
   const testTripId = `test_trip_atomic_${Date.now()}`;
   const pool = sharedPool;
+  let serverAvailable = false;
 
   beforeAll(async () => {
     const token = generateSessionToken("u_owner_test", "alice@example.com", "Alice");
     (globalThis as any).__TRIPSPLIT_TEST_AUTH_TOKEN__ = token;
 
-    if (!pool) return;
+    try {
+      const r = await fetch(`http://localhost:${process.env?.PORT || "3000"}/api/health`);
+      serverAvailable = r.ok || r.status > 0;
+    } catch {
+      serverAvailable = false;
+    }
+
+    if (!pool || !serverAvailable) return;
     const client = await pool.connect();
     try {
       // Seed test trip
@@ -54,7 +62,8 @@ describe("Transaction Safety & Atomic Postgres RPC Stored Procedures", () => {
     }
   }, 20000);
 
-  it("atomically saves an expense and its activity audit log in a single transaction", async () => {
+  it("atomically saves an expense and its activity audit log in a single transaction", async (ctx) => {
+    if (!serverAvailable || !pool) return ctx.skip();
     const expenseId = `exp_atomic_${Date.now()}`;
     const activityId = `act_atomic_exp_${Date.now()}`;
 
@@ -99,7 +108,8 @@ describe("Transaction Safety & Atomic Postgres RPC Stored Procedures", () => {
     expect(actRow.action).toBe("added expense");
   }, 20000);
 
-  it("atomically records a settlement payment and activity audit log", async () => {
+  it("atomically records a settlement payment and activity audit log", async (ctx) => {
+    if (!serverAvailable || !pool) return ctx.skip();
     const paymentId = `pay_atomic_${Date.now()}`;
     const activityId = `act_atomic_pay_${Date.now()}`;
 
@@ -148,7 +158,8 @@ describe("Transaction Safety & Atomic Postgres RPC Stored Procedures", () => {
     expect(actRow.user_name).toBe("Bob");
   }, 20000);
 
-  it("atomically confirms a payment and logs the confirmation activity", async () => {
+  it("atomically confirms a payment and logs the confirmation activity", async (ctx) => {
+    if (!serverAvailable || !pool) return ctx.skip();
     // Record payment first
     const paymentId = `pay_confirm_${Date.now()}`;
     const payActId = `act_pay_${Date.now()}`;
@@ -195,7 +206,8 @@ describe("Transaction Safety & Atomic Postgres RPC Stored Procedures", () => {
     expect(confirmedPayRow.confirmed_at).not.toBeNull();
   }, 20000);
 
-  it("handles concurrent settlements without deadlocks or missing records", async () => {
+  it("handles concurrent settlements without deadlocks or missing records", async (ctx) => {
+    if (!serverAvailable || !pool) return ctx.skip();
     const promises = Array.from({ length: 5 }).map((_, i) => {
       const pid = `pay_concurrent_${Date.now()}_${i}`;
       const payment: Payment = {

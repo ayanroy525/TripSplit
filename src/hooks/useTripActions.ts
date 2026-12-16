@@ -176,7 +176,11 @@ export function useTripActions({
       };
 
       await deleteExpenseFromDatabase(trip.id, expenseId);
-      await addActivityToDatabase(trip.id, newActivity);
+      try {
+        await addActivityToDatabase(trip.id, newActivity);
+      } catch (activityErr) {
+        console.warn("Activity log failed after expense delete:", activityErr);
+      }
 
       const updatedExpenses = trip.expenses.filter((e) => e.id !== expenseId);
       const updatedTripObj: Trip = {
@@ -440,20 +444,22 @@ export function useTripActions({
 
   // 4. TRIP LIFECYCLE HANDLERS
   const handleCreateTrip = async (newTripData: Trip) => {
+    const activeUid = authUser?.id || "";
+    const completeTrip: Trip = {
+      ...newTripData,
+      ownerId: newTripData.ownerId || activeUid,
+      ownerName: newTripData.ownerName || authUser?.name || "Traveler",
+      memberUserIds: Array.from(
+        new Set([
+          newTripData.ownerId || activeUid,
+          ...(newTripData.memberUserIds || []),
+          ...(newTripData.members || []).map((m) => m.userId || m.id),
+        ].filter(Boolean))
+      ),
+    };
+
     try {
-      const activeUid = authUser?.id || "";
-      const completeTrip: Trip = {
-        ...newTripData,
-        ownerId: newTripData.ownerId || activeUid,
-        ownerName: newTripData.ownerName || authUser?.name || "Traveler",
-        memberUserIds: Array.from(
-          new Set([
-            newTripData.ownerId || activeUid,
-            ...(newTripData.memberUserIds || []),
-            ...(newTripData.members || []).map((m) => m.userId || m.id),
-          ].filter(Boolean))
-        ),
-      };
+      await saveTripToDatabase(completeTrip);
 
       setTrips((prev) => [completeTrip, ...prev.filter((t) => t.id !== completeTrip.id)]);
       setActiveTripId(completeTrip.id);
@@ -465,10 +471,10 @@ export function useTripActions({
         });
       }
 
-      await saveTripToDatabase(completeTrip);
       return true;
     } catch (err: any) {
       console.error("Failed to create trip:", err);
+      showAlertToast(err?.message || "Failed to create trip. Please try again.");
       return false;
     }
   };

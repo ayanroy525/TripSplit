@@ -34,7 +34,7 @@ import {
 const tripStatusAllowlist = new Set(["ACTIVE", "SETTLED", "ARCHIVED", "COMPLETED", "PLANNING", "active", "settled", "archived"]);
 const memberRoleAllowlist = new Set(["owner", "admin", "member", "participant", "editor", "viewer"]);
 const memberStatusAllowlist = new Set(["accepted", "pending", "invited", "active", "removed"]);
-const paymentStatusAllowlist = new Set(["pending", "confirmed", "cancelled", "completed", "settled"]);
+const paymentStatusAllowlist = new Set(["pending", "pending_confirmation", "confirmed", "cancelled", "completed", "settled"]);
 
 function validateTripPayload(trip: any): string | null {
   if (!trip || typeof trip !== "object") return "Invalid trip payload";

@@ -28,7 +28,7 @@ import {
 // Fix 1: Strict Zod schemas and field allow-lists per mutation type
 const memberRoleEnum = z.enum(["owner", "admin", "member", "participant", "editor", "viewer"]);
 const memberStatusEnum = z.enum(["accepted", "pending", "invited", "active", "removed"]);
-const paymentStatusEnum = z.enum(["pending", "confirmed", "cancelled", "completed", "settled"]);
+const paymentStatusEnum = z.enum(["pending", "pending_confirmation", "confirmed", "cancelled", "completed", "settled"]);
 const tripStatusEnum = z.enum(["ACTIVE", "SETTLED", "ARCHIVED", "COMPLETED", "PLANNING", "active", "settled", "archived"]);
 
 const activityPayloadSchema = z

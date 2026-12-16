@@ -7,6 +7,16 @@ import {
   notifyTripMutated,
 } from "../offlineSync";
 
+async function readApiError(res: any, fallback: string): Promise<string> {
+  try {
+    const data = await res.json();
+    if (data && typeof data.error === "string" && data.error.trim()) {
+      return data.error.trim();
+    }
+  } catch {}
+  return fallback;
+}
+
 export async function recordPaymentAtomic(
   tripId: string,
   payment: Payment,
@@ -14,33 +24,36 @@ export async function recordPaymentAtomic(
 ): Promise<void> {
   if (!tripId || !payment) return;
 
+  const payload = { ...payment, activity };
+
+  let res: any;
   try {
-    const res = await fetch(getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/payments`), {
+    res = await fetch(getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/payments`), {
       method: "POST",
       credentials: "include",
       headers: getAuthHeaders(true),
-      body: JSON.stringify({
-        ...payment,
-        activity,
-      }),
+      body: JSON.stringify(payload),
     });
-
-    if (handleApiUnauthorized(res)) {
-      return;
-    }
-
-    if (!res.ok) {
-      if (res.status >= 500) {
-        enqueueMutation("RECORD_PAYMENT", tripId, { ...payment, activity });
-      }
-      return;
-    }
-
-    notifyTripMutated(tripId);
   } catch (err) {
     console.warn("Network error in recordPaymentAtomic, queueing offline mutation:", err);
-    enqueueMutation("RECORD_PAYMENT", tripId, { ...payment, activity });
+    enqueueMutation("RECORD_PAYMENT", tripId, payload);
+    throw new Error("Network error while recording payment. Please check your connection and try again.");
   }
+
+  if (handleApiUnauthorized(res)) {
+    const message = await readApiError(res, "Your session has expired. Please log in again.");
+    throw new Error(message);
+  }
+
+  if (!res.ok) {
+    const message = await readApiError(res, `Failed to record payment (HTTP ${res.status}).`);
+    if (res.status >= 500) {
+      enqueueMutation("RECORD_PAYMENT", tripId, payload);
+    }
+    throw new Error(message);
+  }
+
+  notifyTripMutated(tripId);
 }
 
 export async function confirmPaymentAtomic(
@@ -59,8 +72,9 @@ export async function confirmPaymentAtomic(
     activity,
   };
 
+  let res: any;
   try {
-    const res = await fetch(
+    res = await fetch(
       getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/payments/${encodeURIComponent(paymentId)}`),
       {
         method: "PUT",
@@ -69,59 +83,67 @@ export async function confirmPaymentAtomic(
         body: JSON.stringify(payload),
       }
     );
-
-    if (handleApiUnauthorized(res)) {
-      return;
-    }
-
-    if (!res.ok) {
-      if (res.status >= 500) {
-        enqueueMutation("RECORD_PAYMENT", tripId, payload);
-      }
-      return;
-    }
-
-    notifyTripMutated(tripId);
   } catch (err) {
     console.warn("Network error in confirmPaymentAtomic, queueing offline mutation:", err);
     enqueueMutation("RECORD_PAYMENT", tripId, payload);
+    throw new Error("Network error while confirming payment. Please check your connection and try again.");
   }
+
+  if (handleApiUnauthorized(res)) {
+    const message = await readApiError(res, "Your session has expired. Please log in again.");
+    throw new Error(message);
+  }
+
+  if (!res.ok) {
+    const message = await readApiError(res, `Failed to confirm payment (HTTP ${res.status}).`);
+    if (res.status >= 500) {
+      enqueueMutation("RECORD_PAYMENT", tripId, payload);
+    }
+    throw new Error(message);
+  }
+
+  notifyTripMutated(tripId);
 }
 
 export async function addPaymentToDatabase(tripId: string, payment: Payment): Promise<void> {
   if (!tripId || !payment) return;
 
+  let res: any;
   try {
-    const res = await fetch(getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/payments`), {
+    res = await fetch(getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/payments`), {
       method: "POST",
       credentials: "include",
       headers: getAuthHeaders(true),
       body: JSON.stringify(payment),
     });
-
-    if (handleApiUnauthorized(res)) {
-      return;
-    }
-
-    if (!res.ok) {
-      if (res.status >= 500) {
-        enqueueMutation("RECORD_PAYMENT", tripId, payment);
-      }
-      return;
-    }
-
-    notifyTripMutated(tripId);
   } catch (err) {
     console.warn("Network error adding payment, queueing offline mutation:", err);
     enqueueMutation("RECORD_PAYMENT", tripId, payment);
+    throw new Error("Network error while adding payment. Please check your connection and try again.");
   }
+
+  if (handleApiUnauthorized(res)) {
+    const message = await readApiError(res, "Your session has expired. Please log in again.");
+    throw new Error(message);
+  }
+
+  if (!res.ok) {
+    const message = await readApiError(res, `Failed to add payment (HTTP ${res.status}).`);
+    if (res.status >= 500) {
+      enqueueMutation("RECORD_PAYMENT", tripId, payment);
+    }
+    throw new Error(message);
+  }
+
+  notifyTripMutated(tripId);
 }
 
 export async function updatePaymentInDatabase(tripId: string, payment: Payment): Promise<void> {
   if (!tripId || !payment) return;
 
+  let res: any;
   try {
-    const res = await fetch(
+    res = await fetch(
       getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/payments/${encodeURIComponent(payment.id)}`),
       {
         method: "PUT",
@@ -130,30 +152,34 @@ export async function updatePaymentInDatabase(tripId: string, payment: Payment):
         body: JSON.stringify(payment),
       }
     );
-
-    if (handleApiUnauthorized(res)) {
-      return;
-    }
-
-    if (!res.ok) {
-      if (res.status >= 500) {
-        enqueueMutation("RECORD_PAYMENT", tripId, payment);
-      }
-      return;
-    }
-
-    notifyTripMutated(tripId);
   } catch (err) {
     console.warn("Network error updating payment, queueing offline mutation:", err);
     enqueueMutation("RECORD_PAYMENT", tripId, payment);
+    throw new Error("Network error while updating payment. Please check your connection and try again.");
   }
+
+  if (handleApiUnauthorized(res)) {
+    const message = await readApiError(res, "Your session has expired. Please log in again.");
+    throw new Error(message);
+  }
+
+  if (!res.ok) {
+    const message = await readApiError(res, `Failed to update payment (HTTP ${res.status}).`);
+    if (res.status >= 500) {
+      enqueueMutation("RECORD_PAYMENT", tripId, payment);
+    }
+    throw new Error(message);
+  }
+
+  notifyTripMutated(tripId);
 }
 
 export async function deletePaymentFromDatabase(tripId: string, paymentId: string): Promise<void> {
   if (!tripId || !paymentId) return;
 
+  let res: any;
   try {
-    const res = await fetch(
+    res = await fetch(
       getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/payments/${encodeURIComponent(paymentId)}`),
       {
         method: "DELETE",
@@ -162,33 +188,26 @@ export async function deletePaymentFromDatabase(tripId: string, paymentId: strin
         body: JSON.stringify({ paymentId }),
       }
     );
-
-    if (handleApiUnauthorized(res)) {
-      return;
-    }
-
-    if (!res.ok) {
-      if (res.status >= 500) {
-        enqueueMutation("DELETE_PAYMENT", tripId, { paymentId });
-      }
-      return;
-    }
-
-    notifyTripMutated(tripId);
   } catch (err) {
     console.warn("Network error deleting payment, queueing offline mutation:", err);
     enqueueMutation("DELETE_PAYMENT", tripId, { paymentId });
+    throw new Error("Network error while deleting payment. Please check your connection and try again.");
   }
-}
 
-async function readApiError(res: any, fallback: string): Promise<string> {
-  try {
-    const data = await res.json();
-    if (data && typeof data.error === "string" && data.error.trim()) {
-      return data.error.trim();
+  if (handleApiUnauthorized(res)) {
+    const message = await readApiError(res, "Your session has expired. Please log in again.");
+    throw new Error(message);
+  }
+
+  if (!res.ok) {
+    const message = await readApiError(res, `Failed to delete payment (HTTP ${res.status}).`);
+    if (res.status >= 500) {
+      enqueueMutation("DELETE_PAYMENT", tripId, { paymentId });
     }
-  } catch {}
-  return fallback;
+    throw new Error(message);
+  }
+
+  notifyTripMutated(tripId);
 }
 
 export async function addMemberToDatabase(tripId: string, member: Member): Promise<Member> {
@@ -331,30 +350,34 @@ export async function deleteMemberFromDatabase(tripId: string, memberId: string)
 export async function addActivityToDatabase(tripId: string, activity: Activity): Promise<void> {
   if (!tripId || !activity) return;
 
+  let res: any;
   try {
-    const res = await fetch(getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/activities`), {
+    res = await fetch(getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/activities`), {
       method: "POST",
       credentials: "include",
       headers: getAuthHeaders(true),
       body: JSON.stringify(activity),
     });
-
-    if (handleApiUnauthorized(res)) {
-      return;
-    }
-
-    if (!res.ok) {
-      if (res.status >= 500) {
-        enqueueMutation("SAVE_ACTIVITY", tripId, activity);
-      }
-      return;
-    }
-
-    notifyTripMutated(tripId);
   } catch (err) {
     console.warn("Network error adding activity, queueing offline mutation:", err);
     enqueueMutation("SAVE_ACTIVITY", tripId, activity);
+    throw new Error("Network error while saving activity. Please check your connection and try again.");
   }
+
+  if (handleApiUnauthorized(res)) {
+    const message = await readApiError(res, "Your session has expired. Please log in again.");
+    throw new Error(message);
+  }
+
+  if (!res.ok) {
+    const message = await readApiError(res, `Failed to save activity (HTTP ${res.status}).`);
+    if (res.status >= 500) {
+      enqueueMutation("SAVE_ACTIVITY", tripId, activity);
+    }
+    throw new Error(message);
+  }
+
+  notifyTripMutated(tripId);
 }
 
 export const addPaymentToFirestore = addPaymentToDatabase;
