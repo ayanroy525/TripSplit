@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -18,6 +18,7 @@ import { Member, Payment, SimplifiedDebt } from "../types";
 import { C } from "../utils/constants";
 import { money, nowStr, uid } from "../utils/calculations";
 import { Avatar, ModalShell, Pill } from "./Atoms";
+import { createSubmitLock, getOrCreateStableId } from "../utils/doubleSubmitGuard";
 
 interface SettleUpModalProps {
   tripId?: string;
@@ -26,7 +27,7 @@ interface SettleUpModalProps {
   payments: Payment[];
   tripTitle: string;
   currentUserId: string;
-  onRecordPayment: (payment: Payment) => void;
+  onRecordPayment: (payment: Payment) => Promise<boolean> | boolean;
   onUpdatePaymentStatus: (paymentId: string, status: Payment["status"]) => void;
   onDeletePayment: (paymentId: string) => void;
   onClose: () => void;
@@ -53,6 +54,12 @@ export function SettleUpModal({
   const [method, setMethod] = useState<string>("Cash");
   const [note, setNote] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split("T")[0]);
+  const [submittingKey, setSubmittingKey] = useState<string | null>(null);
+  // Stable payment id per settlement attempt + a synchronous submit lock:
+  // repeated clicks/retries reuse the id (server upserts by id) instead of
+  // creating duplicate payment rows.
+  const paymentIdsRef = useRef(new Map<string, string>());
+  const submitLockRef = useRef(createSubmitLock());
 
   const memberMap = new Map(members.map((m) => [m.id, m]));
 
@@ -78,7 +85,10 @@ export function SettleUpModal({
     );
   };
 
-  const handleQuickSettle = (debt: SimplifiedDebt) => {
+  const handleQuickSettle = async (debt: SimplifiedDebt) => {
+    const lockKey = `quick:${debt.from}:${debt.to}:${debt.amount}`;
+    if (!submitLockRef.current.tryLock()) return;
+    setSubmittingKey(lockKey);
     const fromMember = resolveMember(debt.from);
     const toMember = resolveMember(debt.to);
     const now = new Date().toISOString();
@@ -86,10 +96,11 @@ export function SettleUpModal({
       debt.to === currentUserId ||
       (toMember && (toMember.id === currentUserId || toMember.userId === currentUserId));
     const initialStatus = isReceiver ? "confirmed" : "pending_confirmation";
+    const stablePaymentId = getOrCreateStableId(paymentIdsRef.current, lockKey, () => uid("pay"));
 
     const newPayment: Payment = {
-      id: uid("pay"),
-      settlementId: uid("pay"),
+      id: stablePaymentId,
+      settlementId: stablePaymentId,
       tripId: tripId || "active_trip",
       from: fromMember?.id || debt.from,
       to: toMember?.id || debt.to,
@@ -107,13 +118,29 @@ export function SettleUpModal({
       updatedAt: now,
     };
 
-    onRecordPayment(newPayment);
-    triggerConfetti();
+    try {
+      const success = await onRecordPayment(newPayment);
+      if (success === false) {
+        submitLockRef.current.unlock();
+        setSubmittingKey(null);
+        return;
+      }
+      paymentIdsRef.current.delete(lockKey);
+      triggerConfetti();
+      // On success the parent closes/unmounts this modal; keep the lock held.
+    } catch {
+      submitLockRef.current.unlock();
+      setSubmittingKey(null);
+    }
   };
 
-  const handleCustomSettle = () => {
+  const handleCustomSettle = async () => {
     const numAmt = parseFloat(amount);
     if (!numAmt || numAmt <= 0 || fromId === toId) return;
+
+    const lockKey = `custom:${fromId}:${toId}:${numAmt}:${method}:${paymentDate}`;
+    if (!submitLockRef.current.tryLock()) return;
+    setSubmittingKey(lockKey);
 
     const fromMember = resolveMember(fromId);
     const toMember = resolveMember(toId);
@@ -122,10 +149,11 @@ export function SettleUpModal({
       toId === currentUserId ||
       (toMember && (toMember.id === currentUserId || toMember.userId === currentUserId));
     const initialStatus = isReceiver ? "confirmed" : "pending_confirmation";
+    const stablePaymentId = getOrCreateStableId(paymentIdsRef.current, lockKey, () => uid("pay"));
 
     const newPayment: Payment = {
-      id: uid("pay"),
-      settlementId: uid("pay"),
+      id: stablePaymentId,
+      settlementId: stablePaymentId,
       tripId: tripId || "active_trip",
       from: fromMember?.id || fromId,
       to: toMember?.id || toId,
@@ -143,11 +171,23 @@ export function SettleUpModal({
       updatedAt: now,
     };
 
-    onRecordPayment(newPayment);
-    setAmount("");
-    setNote("");
-    setActiveTab("history");
-    triggerConfetti();
+    try {
+      const success = await onRecordPayment(newPayment);
+      if (success === false) {
+        submitLockRef.current.unlock();
+        setSubmittingKey(null);
+        return;
+      }
+      paymentIdsRef.current.delete(lockKey);
+      setAmount("");
+      setNote("");
+      setActiveTab("history");
+      triggerConfetti();
+      // On success the parent closes/unmounts this modal; keep the lock held.
+    } catch {
+      submitLockRef.current.unlock();
+      setSubmittingKey(null);
+    }
   };
 
   return (
@@ -249,11 +289,14 @@ export function SettleUpModal({
                           <button
                             id={`btn-record-settlement-${i}`}
                             onClick={() => handleQuickSettle(debt)}
-                            className="px-3.5 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer hover:opacity-80"
+                            disabled={submittingKey === `quick:${debt.from}:${debt.to}:${debt.amount}`}
+                            className="px-3.5 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer hover:opacity-80 disabled:opacity-60 disabled:cursor-not-allowed"
                             style={{ backgroundColor: "var(--c-teal, #2DD4BF)", color: "var(--c-teal-contrast-text, #0F172A)" }}
                           >
                             <Check className="w-3.5 h-3.5" />
-                            Record as Paid
+                            {submittingKey === `quick:${debt.from}:${debt.to}:${debt.amount}`
+                              ? "Saving..."
+                              : "Record as Paid"}
                           </button>
                         </div>
                       </div>
@@ -417,7 +460,12 @@ export function SettleUpModal({
             <button
               id="btn-confirm-record-payment"
               onClick={handleCustomSettle}
-              disabled={!amount || parseFloat(amount) <= 0 || fromId === toId}
+              disabled={
+                submittingKey !== null ||
+                !amount ||
+                parseFloat(amount) <= 0 ||
+                fromId === toId
+              }
               className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer mt-1 hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
               style={{
                 backgroundColor: "var(--c-teal, #2DD4BF)",
@@ -425,7 +473,7 @@ export function SettleUpModal({
               }}
             >
               <Check className="w-4 h-4" />
-              Record Manual Payment
+              {submittingKey !== null ? "Saving..." : "Record Manual Payment"}
             </button>
           </div>
         )}

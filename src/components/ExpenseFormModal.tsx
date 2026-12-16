@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import {
   Check,
   AlertCircle,
@@ -30,12 +30,13 @@ import {
 } from "../utils/calculations";
 import { Avatar, ModalShell } from "./Atoms";
 import { getCategoryMeta } from "../utils/constants";
+import { createSubmitLock, getOrCreateStableId } from "../utils/doubleSubmitGuard";
 
 interface ExpenseFormModalProps {
   members: Member[];
   initialExpense?: Expense | null;
   currentUserId: string;
-  onSave: (expense: Expense) => void;
+  onSave: (expense: Expense) => Promise<boolean> | boolean;
   onClose: () => void;
 }
 
@@ -93,6 +94,11 @@ export function ExpenseFormModal({
   );
   const [notes, setNotes] = useState(initialExpense?.notes || "");
   const [errorMsg, setErrorMsg] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  // One stable expense id per form instance: repeated Save clicks / retries
+  // reuse it, so the server upsert converges to a single expense row.
+  const stableIdRef = useRef(new Map<string, string>());
+  const submitLockRef = useRef(createSubmitLock());
 
   // Payer Mode: Single Payer vs Multi-Payer
   const [isMultiPayer, setIsMultiPayer] = useState<boolean>(
@@ -262,16 +268,21 @@ export function ExpenseFormModal({
   };
 
   // Submit Handler
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
+    // Synchronous lock (before any await) blocks double-clicks / Enter spam.
+    if (!submitLockRef.current.tryLock()) return;
+    const failValidation = (message: string) => {
+      submitLockRef.current.unlock();
+      setErrorMsg(message);
+    };
 
     const currentMember = members.find((m) => m.id === currentUserId || m.userId === currentUserId);
     const memberRole = currentMember?.role?.toLowerCase();
 
     if (memberRole === "viewer") {
-      setErrorMsg("Permission Denied: Viewers have read-only access and cannot add or edit expenses.");
-      return;
+      failValidation("Permission Denied: Viewers have read-only access and cannot add or edit expenses."); return;
     }
 
     if (initialExpense && (memberRole === "participant" || memberRole === "member")) {
@@ -282,24 +293,20 @@ export function ExpenseFormModal({
         (initialExpense.payers && (initialExpense.payers[currentUserId] || (currentMember && initialExpense.payers[currentMember.id])));
 
       if (!isOwner) {
-        setErrorMsg("Permission Denied: Participants can only edit their own expenses.");
-        return;
+        failValidation("Permission Denied: Participants can only edit their own expenses."); return;
       }
     }
 
     if (!title.trim()) {
-      setErrorMsg("Please enter an expense title.");
-      return;
+      failValidation("Please enter an expense title."); return;
     }
 
     if (numAmount <= 0) {
-      setErrorMsg("Please enter a valid expense amount greater than 0.");
-      return;
+      failValidation("Please enter a valid expense amount greater than 0."); return;
     }
 
     if (participants.length === 0) {
-      setErrorMsg("Please select at least 1 participant to split this bill.");
-      return;
+      failValidation("Please select at least 1 participant to split this bill."); return;
     }
 
     // Payer Validation
@@ -318,36 +325,34 @@ export function ExpenseFormModal({
       });
 
       if (Object.keys(payersRecord).length === 0) {
-        setErrorMsg("Please enter amounts for the members who paid.");
-        return;
+        failValidation("Please enter amounts for the members who paid."); return;
       }
 
       if (Math.abs(totalPaid - numAmount) > 0.05) {
-        setErrorMsg(`Multi-payer amounts total (${money(totalPaid)}) must match bill total (${money(numAmount)}).`);
-        return;
+        failValidation(`Multi-payer amounts total (${money(totalPaid)}) must match bill total (${money(numAmount)}).`); return;
       }
 
       finalPaidBy = Object.keys(payersRecord).length === 1 ? Object.keys(payersRecord)[0] : "multiple";
       finalPayers = payersRecord;
     } else {
       if (!singlePayerId) {
-        setErrorMsg("Please select who paid for this expense.");
-        return;
+        failValidation("Please select who paid for this expense."); return;
       }
     }
 
     // Split Validation
     if (method === "custom" || method === "percentage") {
       if (Math.abs(splitDifference) > 0.05) {
-        setErrorMsg(`Total allocated shares (${money(sumSplits)}) do not match expense total (${money(numAmount)}).`);
-        return;
+        failValidation(`Total allocated shares (${money(sumSplits)}) do not match expense total (${money(numAmount)}).`); return;
       }
     }
 
     const resolvedCat = getCategoryMeta(category, title).resolvedCategory;
 
     const payload: Expense = {
-      id: initialExpense?.id || uid("exp"),
+      id: getOrCreateStableId(stableIdRef.current, initialExpense?.id || "__new_expense__", () =>
+        uid("exp")
+      ),
       tripId: initialExpense?.tripId,
       title: title.trim(),
       amount: numAmount,
@@ -369,7 +374,19 @@ export function ExpenseFormModal({
       deleted: false,
     };
 
-    onSave(payload);
+    setIsSubmitting(true);
+    try {
+      const success = await onSave(payload);
+      if (success === false) {
+        submitLockRef.current.unlock();
+        setIsSubmitting(false);
+      }
+      // On success the parent closes/unmounts this modal; keep the lock held.
+    } catch {
+      submitLockRef.current.unlock();
+      setIsSubmitting(false);
+      setErrorMsg("Failed to save expense. Please try again.");
+    }
   };
 
   return (
@@ -786,17 +803,25 @@ export function ExpenseFormModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2.5 rounded-xl border border-[var(--c-line)] text-[var(--c-inkSoft)] text-xs font-bold hover:bg-[var(--c-paperDark)] transition-colors cursor-pointer"
+            disabled={isSubmitting}
+            className="px-4 py-2.5 rounded-xl border border-[var(--c-line)] text-[var(--c-inkSoft)] text-xs font-bold hover:bg-[var(--c-paperDark)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Cancel
           </button>
           <button
             id="btn-save-expense"
             type="submit"
-            className="px-5 py-2.5 rounded-xl bg-[var(--c-teal)] hover:bg-[var(--c-tealDark)] text-[var(--c-teal-contrast-text)] text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
+            disabled={isSubmitting}
+            className="px-5 py-2.5 rounded-xl bg-[var(--c-teal)] hover:bg-[var(--c-tealDark)] text-[var(--c-teal-contrast-text)] text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <Check size={14} />
-            <span>{initialExpense ? "Update Expense" : "Save Expense"}</span>
+            <span>
+              {isSubmitting
+                ? "Saving..."
+                : initialExpense
+                ? "Update Expense"
+                : "Save Expense"}
+            </span>
           </button>
         </div>
       </form>

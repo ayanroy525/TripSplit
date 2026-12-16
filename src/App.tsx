@@ -572,6 +572,7 @@ export default function App() {
                 setIsExpenseModalOpen(false);
                 setEditingExpense(null);
               }
+              return success;
             }}
             onClose={() => {
               setIsExpenseModalOpen(false);
@@ -594,6 +595,7 @@ export default function App() {
                 setIsSettleModalOpen(false);
                 setSettlePreselect({});
               }
+              return success;
             }}
             onUpdatePaymentStatus={(id, status) => {
               if (status === "confirmed" || status === "PAID") handleConfirmPayment(id);

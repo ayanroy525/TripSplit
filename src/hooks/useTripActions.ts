@@ -10,6 +10,7 @@ import {
 } from "../types";
 import { money, nowStr, uid } from "../utils/calculations";
 import { getTripPermissions } from "../utils/permissions";
+import { upsertExpenseLocally } from "../utils/doubleSubmitGuard";
 import {
   saveTripToDatabase,
   deleteTripFromDatabase,
@@ -121,9 +122,9 @@ export function useTripActions({
       // Atomic write: saves expense and activity log simultaneously in 1 Postgres transaction
       await saveExpenseAtomic(trip.id, expenseToSave, newActivity);
 
-      const updatedExpenses = isEdit
-        ? trip.expenses.map((e) => (e.id === expenseToSave.id ? expenseToSave : e))
-        : [expenseToSave, ...trip.expenses];
+      // Dedupe-safe: a repeated/retried save with the same id replaces the
+      // existing row instead of prepending a duplicate.
+      const updatedExpenses = upsertExpenseLocally(trip.expenses, expenseToSave);
 
       const updatedTripObj: Trip = {
         ...trip,
