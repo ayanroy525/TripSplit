@@ -257,7 +257,69 @@ async function checkExpenseOwnership(
     (Boolean(createdBy) && userMemberIds.has(createdBy)) ||
     (Boolean(paidBy) && userMemberIds.has(paidBy));
 
+
   return { exists: true, isOwner };
+}
+
+async function checkPaymentOwnership(
+  dbPool: any,
+  tripId: string,
+  paymentId: string,
+  userId: string
+): Promise<{ exists: boolean; isOwner: boolean; dbError?: boolean; row?: any }> {
+  if (dbPool) {
+    try {
+      const result = await dbPool.query(
+        `SELECT p.from_member_id, p.to_member_id, p.from_user_id, p.to_user_id,
+                EXISTS (
+                  SELECT 1 FROM public.trip_members tm
+                  WHERE tm.trip_id = p.trip_id
+                    AND (tm.user_id = $2 OR tm.id = $2)
+                    AND (tm.id = p.from_member_id OR tm.id = p.to_member_id OR tm.id = p.from_user_id OR tm.id = p.to_user_id)
+                ) AS is_member_owner
+         FROM public.payments p
+         WHERE p.id = $1 AND p.trip_id = $3
+         LIMIT 1;`,
+        [paymentId, userId, tripId]
+      );
+      if (result.rows.length === 0) {
+        return { exists: false, isOwner: true };
+      }
+      const row = result.rows[0];
+      const isOwner =
+        row.from_user_id === userId ||
+        row.to_user_id === userId ||
+        row.from_member_id === userId ||
+        row.to_member_id === userId ||
+        Boolean(row.is_member_owner);
+      return { exists: true, isOwner, row };
+    } catch {
+      return { exists: true, isOwner: false, dbError: true };
+    }
+  }
+
+  if (!isLocalStoreAllowed()) {
+    return { exists: true, isOwner: false, dbError: true };
+  }
+
+  const store = getLocalStore();
+  const payment = store.payments.find((p: any) => p.id === paymentId && p.trip_id === tripId);
+  if (!payment) {
+    return { exists: false, isOwner: true };
+  }
+  const userMemberIds = new Set(
+    store.trip_members
+      .filter((m: any) => m.trip_id === tripId && (m.user_id === userId || m.id === userId))
+      .map((m: any) => m.id)
+  );
+  const candidates = [payment.fromUserId, payment.toUserId, payment.from, payment.to, payment.from_user_id, payment.to_user_id].map((v: any) => String(v || ""));
+  const isOwner = candidates.some((v: string) => v === userId) || candidates.some((v: string) => v && userMemberIds.has(v));
+  return { exists: true, isOwner, row: payment };
+}
+
+function isPaymentPayloadOwnedByUser(payload: any, userId: string): boolean {
+  const candidates = [payload?.fromUserId, payload?.toUserId, payload?.from, payload?.to, payload?.from_user_id, payload?.to_user_id].map((v: any) => String(v || ""));
+  return candidates.some((v: string) => v === userId);
 }
 
 export default async function handler(req: any, res: any) {
@@ -509,6 +571,64 @@ export default async function handler(req: any, res: any) {
             return sendJson(res, 403, {
               success: false,
               error: "Access denied: Participants can only edit or delete their own expenses.",
+            });
+          }
+        }
+      }
+
+      // Payment RBAC: non-admin participants may only create/modify/delete payments they are involved in.
+      if (type === "RECORD_PAYMENT" || type === "DELETE_PAYMENT") {
+        const targetPaymentId = type === "DELETE_PAYMENT" ? (payload.paymentId || payload.id) : payload.id;
+        if (targetPaymentId) {
+          const ownership = await checkPaymentOwnership(dbPool, tripId, targetPaymentId, userId);
+          if (ownership.dbError) {
+            return sendJson(res, 503, { success: false, error: "Database unavailable" });
+          }
+          if (ownership.exists && !ownership.isOwner) {
+            logSecurityEvent("PERMISSION_DENIED", {
+              scope: type === "DELETE_PAYMENT" ? "sync_delete_others_payment" : "sync_edit_others_payment",
+              tripId,
+              paymentId: targetPaymentId,
+              userId,
+              ip: clientIp,
+            });
+            return sendJson(res, 403, {
+              success: false,
+              error: "Access denied: Participants can only modify payments they are involved in.",
+            });
+          }
+          if (!ownership.exists && type === "RECORD_PAYMENT") {
+            const hasUserIdFields = [payload?.fromUserId, payload?.toUserId, (payload as any)?.from_user_id, (payload as any)?.to_user_id]
+              .some((v: any) => String(v || "").trim().length > 0);
+            const involved = isPaymentPayloadOwnedByUser(payload, userId);
+            if ((hasUserIdFields && !involved) || (!hasUserIdFields && !involved)) {
+              // If no explicit userId fields and not obviously involved, only allow when actor is trip admin/owner (already handled above).
+              // For member-id-only payloads we cannot safely attribute here; block to prevent cross-member tampering.
+              logSecurityEvent("PERMISSION_DENIED", {
+                scope: "sync_create_payment_not_involved",
+                tripId,
+                paymentId: targetPaymentId,
+                userId,
+                ip: clientIp,
+              });
+              return sendJson(res, 403, {
+                success: false,
+                error: "Access denied: Participants can only record payments they are involved in.",
+              });
+            }
+          }
+        } else if (type === "RECORD_PAYMENT") {
+          const involved = isPaymentPayloadOwnedByUser(payload, userId);
+          if (!involved) {
+            logSecurityEvent("PERMISSION_DENIED", {
+              scope: "sync_create_payment_not_involved",
+              tripId,
+              userId,
+              ip: clientIp,
+            });
+            return sendJson(res, 403, {
+              success: false,
+              error: "Access denied: Participants can only record payments they are involved in.",
             });
           }
         }
