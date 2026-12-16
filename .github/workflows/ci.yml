@@ -36,3 +36,60 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Scan tracked files for committed secrets
+        run: |
+          set -eu
+          # Tracked files only. Tests use fake credentials and the env
+          # template uses placeholders, so both are excluded.
+          files="$(git ls-files | grep -v -E '(^tests/|\.test\.tsx?$|(^|/)\.env\.example$)' || true)"
+          if [ -z "$files" ]; then
+            echo "No tracked files to scan."
+            exit 0
+          fi
+          fail=0
+          placeholder_filter='<[^>]*>|\$\{|your[-_](password|secret|token|key)|placeholder|change[-_ ]?me|xxxx+|\.\.\.|\*{3,}'
+          scan() {
+            label="$1"
+            pattern="$2"
+            extra_flags="${3:-}"
+            echo "Checking: $label"
+            hits="$(printf '%s\n' "$files" | xargs -r -d '\n' grep -I -n -E $extra_flags "$pattern" -- 2>/dev/null || true)"
+            if [ -n "$hits" ]; then
+              printf '%s\n' "$hits" | cut -d: -f1,2
+              echo "::error::Potential secret found ($label). Matched values are redacted above (file:line only)."
+              fail=1
+            fi
+          }
+          scan_filtered() {
+            label="$1"
+            pattern="$2"
+            extra_flags="${3:-}"
+            echo "Checking: $label"
+            hits="$(printf '%s\n' "$files" | xargs -r -d '\n' grep -I -n -E $extra_flags "$pattern" -- 2>/dev/null | grep -v -i -E "$placeholder_filter" || true)"
+            if [ -n "$hits" ]; then
+              printf '%s\n' "$hits" | cut -d: -f1,2
+              echo "::error::Potential secret found ($label). Matched values are redacted above (file:line only)."
+              fail=1
+            fi
+          }
+          scan "Supabase personal access token" 'sbp_[A-Za-z0-9]{20,}'
+          scan "OpenAI-style API key" 'sk-[A-Za-z0-9]{20,}'
+          scan "JWT" 'eyJ[A-Za-z0-9_-]{20,}\.eyJ'
+          scan "service_role key assigned a literal value" "service[_-]?role([_-]?key)?[\"']?[[:space:]]*[:=][[:space:]]*[\"'][^\"']{8,}[\"']" "-i"
+          scan_filtered "Database URL with a literal password" 'postgres(ql)?://[^/@[:space:]"]+:[^/@[:space:]"]{6,}@'
+          scan_filtered "Hardcoded password literal" "password[\"']?[[:space:]]*[:=][[:space:]]*[\"'][^\"']{6,}[\"']" "-i"
+          if [ "$fail" -ne 0 ]; then
+            echo "::error::Secret scan failed: potential committed secret(s) found. Remove the credential and rotate it."
+            exit 1
+          fi
+          echo "Secret scan clean: no high-confidence secret patterns in tracked files."

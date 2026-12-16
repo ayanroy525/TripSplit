@@ -168,12 +168,6 @@ app.all("/api/trips/:tripId", (req, res) => tripHandler(req, res));
 // Sync Mutation endpoint
 app.all("/api/sync/mutation", (req, res) => syncMutationHandler(req, res));
 
-// Audit PDF download (Admin only)
-app.get("/api/download-audit-pdf", adminOnlyMiddleware, (_req, res) => {
-  const filePath = path.resolve(__dirname, "public", "Spliito_Application_Review.pdf");
-  res.download(filePath, "Spliito_Application_Review.pdf");
-});
-
 // Telegram Alerts & Webhook Endpoints
 app.all("/api/telegram/settings", (req, res) => telegramSettingsHandler(req, res));
 app.all("/api/telegram/test", (req, res) => telegramTestHandler(req, res));
