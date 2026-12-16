@@ -37,25 +37,29 @@ async function handler(req: ApiRequest, res: ApiResponse) {
 
   try {
     // Fix 6: Exact last-10-digit phone matching (no LIKE substring) and verified-only email/phone matching
+    // Index-friendly formulation: each match source uses its own index
+    // (owner_id btree, GIN on member_user_ids, members user_id/id lookups,
+    // users email/phone via new indexes) instead of a scan + LEFT JOIN.
     const verifiedTripsQuery = `
-      SELECT DISTINCT t.*
-      FROM public.trips t
-      LEFT JOIN public.trip_members tm ON tm.trip_id = t.id
-      LEFT JOIN public.users u ON u.id = $1
-      WHERE t.owner_id = $1
-         OR t.member_user_ids @> to_jsonb($1::text)
-         OR tm.user_id = $1
-         OR tm.id = $1
-         OR (COALESCE(u.email_verified, false) = true
-             AND u.email IS NOT NULL AND u.email <> ''
-             AND LOWER(TRIM(COALESCE(tm.email, ''))) = LOWER(TRIM(u.email)))
-         OR (COALESCE(u.phone_verified, false) = true
-             AND u.phone IS NOT NULL
-             AND LENGTH(regexp_replace(u.phone, '\\D', '', 'g')) >= 10
-             AND LENGTH(regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g')) >= 10
-             AND RIGHT(regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g'), 10)
-                 = RIGHT(regexp_replace(u.phone, '\\D', '', 'g'), 10))
-      ORDER BY t.created_at DESC;
+      SELECT * FROM (
+        SELECT * FROM public.trips WHERE owner_id = $1
+        UNION
+        SELECT * FROM public.trips WHERE member_user_ids @> to_jsonb($1::text)
+        UNION
+        SELECT t.* FROM public.trip_members tm JOIN public.trips t ON t.id = tm.trip_id WHERE tm.user_id = $1 OR tm.id = $1
+        UNION
+        SELECT t.* FROM public.trip_members tm JOIN public.trips t ON t.id = tm.trip_id JOIN public.users u ON u.id = tm.user_id
+        WHERE (COALESCE(u.email_verified, false) = true
+               AND u.email IS NOT NULL AND u.email <> ''
+               AND LOWER(TRIM(COALESCE(tm.email, ''))) = LOWER(TRIM(u.email)))
+           OR (COALESCE(u.phone_verified, false) = true
+               AND u.phone IS NOT NULL
+               AND LENGTH(regexp_replace(u.phone, '\\D', '', 'g')) >= 10
+               AND LENGTH(regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g')) >= 10
+               AND RIGHT(regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g'), 10)
+                   = RIGHT(regexp_replace(u.phone, '\\D', '', 'g'), 10))
+      ) combined
+      ORDER BY created_at DESC;
     `;
 
     let tripsRes;
@@ -65,14 +69,14 @@ async function handler(req: ApiRequest, res: ApiResponse) {
       if (qErr?.code === "42703") {
         // Unmigrated DB without email_verified/phone_verified -> treat email and phone as unverified (no match)
         tripsRes = await dbPool.query(
-          `SELECT DISTINCT t.*
-           FROM public.trips t
-           LEFT JOIN public.trip_members tm ON tm.trip_id = t.id
-           WHERE t.owner_id = $1
-              OR t.member_user_ids @> to_jsonb($1::text)
-              OR tm.user_id = $1
-              OR tm.id = $1
-           ORDER BY t.created_at DESC;`,
+          `SELECT * FROM (
+             SELECT * FROM public.trips WHERE owner_id = $1
+             UNION
+             SELECT * FROM public.trips WHERE member_user_ids @> to_jsonb($1::text)
+             UNION
+             SELECT t.* FROM public.trip_members tm JOIN public.trips t ON t.id = tm.trip_id WHERE tm.user_id = $1 OR tm.id = $1
+           ) combined
+           ORDER BY created_at DESC;`,
           [userId]
         );
       } else {
@@ -80,10 +84,20 @@ async function handler(req: ApiRequest, res: ApiResponse) {
       }
     }
 
-    const trips = tripsRes.rows as DbRecord[];
+    let trips = tripsRes.rows as DbRecord[];
 
     if (trips.length === 0) {
       return sendJson(res, 200, { success: true, trips: [] });
+    }
+
+    // Optional server-side pagination: ?limit=&offset= caps the response
+    // payload (relational children are fetched only for the returned trips).
+    // Without params the endpoint returns everything (backwards compatible).
+    const limitParam = Number(req.query?.limit);
+    if (Number.isFinite(limitParam) && limitParam > 0) {
+      const rawOffset = Number(req.query?.offset);
+      const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.floor(rawOffset) : 0;
+      trips = trips.slice(offset, offset + Math.floor(limitParam));
     }
 
     // Batch-fetch all relational rows in 4 parallel queries instead of 4 * N queries

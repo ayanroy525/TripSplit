@@ -1786,14 +1786,32 @@ async function handler(req: any, res: any) {
               (!member.userId || member.userId === member.id || !existingMember)
             ) {
               try {
+                // Targeted lookup instead of scanning the whole users table.
+                // Email: verified users whose trimmed/lowercased email equals
+                // the member's (same rule as emailsMatch). Phone: verified
+                // users whose last-10 digits equal the member's.
+                const emailCond =
+                  memberEmail && memberEmail.trim()
+                    ? `COALESCE(u.email_verified, false) = true
+                       AND u.email IS NOT NULL AND u.email <> ''
+                       AND LOWER(TRIM(u.email)) = LOWER(TRIM($1))`
+                    : "false";
+                const phoneCond =
+                  memberPhone && memberPhone.trim()
+                    ? `COALESCE(u.phone_verified, false) = true
+                       AND u.phone IS NOT NULL
+                       AND RIGHT(regexp_replace(u.phone, '\\D', '', 'g'), 10)
+                           = RIGHT(regexp_replace($2, '\\D', '', 'g'), 10)`
+                    : "false";
                 const usersRes = await dbPool.query(
-                  "SELECT id, name, email, phone, COALESCE(email_verified, false) AS email_verified, COALESCE(phone_verified, false) AS phone_verified FROM public.users;"
+                  `SELECT id, name, email, phone, COALESCE(email_verified, false) AS email_verified, COALESCE(phone_verified, false) AS phone_verified
+                   FROM public.users u
+                   WHERE ${emailCond}
+                      OR ${phoneCond}
+                   LIMIT 1;`,
+                  [memberEmail || "", memberPhone || ""]
                 );
-                const matchedUser = usersRes.rows.find(
-                  (u: any) =>
-                    (u.email_verified && memberEmail && u.email && emailsMatch(memberEmail, u.email)) ||
-                    (u.phone_verified && memberPhone && u.phone && phonesMatchExactLast10(memberPhone, u.phone))
-                );
+                const matchedUser = usersRes.rows[0] || null;
                 if (matchedUser) {
                   // Only admins may bind a row to a different verified user.
                   if (isTripAdmin || matchedUser.id === userId) {

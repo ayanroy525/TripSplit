@@ -29,6 +29,32 @@ export interface SyncState {
 
 const MUTATION_QUEUE_KEY = "tripsplit_offline_mutation_queue_v1";
 const LAST_SYNCED_KEY = "tripsplit_last_synced_at_v1";
+const ACTIVE_USER_KEY = "trip_expense_splitter_active_user_v1";
+
+/**
+ * The offline mutation queue is scoped per signed-in user: without this,
+ * mutations queued while logged out (or under another account on the same
+ * browser) would flush under the wrong session.
+ */
+function getActiveUserId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && typeof (parsed as any).id === "string") {
+      return (parsed as any).id as string;
+    }
+  } catch {
+    // Corrupt or missing payload -> shared (global) queue.
+  }
+  return null;
+}
+
+function getMutationQueueKey(): string {
+  const uid = getActiveUserId();
+  return uid ? `${MUTATION_QUEUE_KEY}:${uid}` : MUTATION_QUEUE_KEY;
+}
 
 type SyncStateListener = (state: SyncState) => void;
 const listeners = new Set<SyncStateListener>();
@@ -116,7 +142,7 @@ export function notifyTripMutated(tripId?: string): void {
 export function getQueuedMutations(): QueuedMutation[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(MUTATION_QUEUE_KEY);
+    const raw = window.localStorage.getItem(getMutationQueueKey());
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -128,7 +154,7 @@ export function getQueuedMutations(): QueuedMutation[] {
 function saveQueuedMutations(queue: QueuedMutation[]): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(MUTATION_QUEUE_KEY, JSON.stringify(queue));
+    window.localStorage.setItem(getMutationQueueKey(), JSON.stringify(queue));
   } catch (e) {
     console.warn("Could not save offline mutation queue:", e);
   }
@@ -141,7 +167,7 @@ export function getSyncState(): SyncState {
   let lastSyncedAt: string | null = null;
   if (typeof window !== "undefined") {
     try {
-      lastSyncedAt = localStorage.getItem(LAST_SYNCED_KEY);
+      lastSyncedAt = window.localStorage.getItem(LAST_SYNCED_KEY);
     } catch {}
   }
 
@@ -218,9 +244,18 @@ export function enqueueMutation(
 }
 
 /**
- * Execute a single queued mutation via the server-mediated /api/sync/mutation endpoint.
+ * Result of executing one queued mutation:
+ * - "flushed": the mutation was accepted (or the session expired, which
+ *   triggers the logout flow via handleApiUnauthorized).
+ * - "rejected": the server permanently rejected the mutation (4xx other
+ *   than 408/429). The item is dropped from the queue and the reason is
+ *   surfaced via lastError.
  */
-async function executeMutation(mutation: QueuedMutation): Promise<boolean> {
+export type MutationExecutionResult =
+  | { status: "flushed" }
+  | { status: "rejected"; error: string };
+
+async function executeMutation(mutation: QueuedMutation): Promise<MutationExecutionResult> {
   const { type, tripId, payload } = mutation;
 
   const res = await fetch(getApiUrl("/api/sync/mutation"), {
@@ -231,17 +266,18 @@ async function executeMutation(mutation: QueuedMutation): Promise<boolean> {
   });
 
   if (handleApiUnauthorized(res)) {
-    return true;
+    return { status: "flushed" };
   }
 
   if (res.ok) {
     notifyTripMutated(tripId);
-    return true;
+    return { status: "flushed" };
   }
 
   if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
-    console.warn(`Discarding unauthorized or rejected mutation (${res.status}) for ${type}`);
-    return true;
+    const errBody = await res.json().catch(() => ({}));
+    console.warn(`Discarding rejected mutation (${res.status}) for ${type}:`, errBody?.error || res.status);
+    return { status: "rejected", error: errBody?.error || `Server rejected (${res.status})` };
   }
 
   const errBody = await res.json().catch(() => ({}));
@@ -278,7 +314,15 @@ export async function flushMutationQueue(): Promise<{
   for (let i = 0; i < queue.length; i++) {
     const item = queue[i];
     try {
-      await executeMutation(item);
+      const result = await executeMutation(item);
+      if (result.status === "rejected") {
+        // 4xx (not 401/408/429): permanently invalid for this account —
+        // drop it from the queue but surface the reason once.
+        if (!lastErrorInternal) {
+          lastErrorInternal = result.error;
+        }
+        continue;
+      }
       flushedCount++;
     } catch (err: any) {
       console.warn(`Offline sync retry queued for ${item.type}:`, err?.message || err);
