@@ -966,277 +966,315 @@ async function handler(req: any, res: any) {
         case "SAVE_TRIP_SNAPSHOT": {
           const trip = payload;
           const targetTripId = tripId;
+          const client = await dbPool.connect();
+          let txOpen = false;
+          try {
+            await client.query("BEGIN");
+            txOpen = true;
 
-          if (!tripExists) {
-            // Create path: confirmed absent AND ownerId === userId
-            const memberUserIds = Array.from(
-              new Set(
-                [
-                  userId,
-                  ...(trip.memberUserIds || []),
-                  ...(trip.members || []).map((m) => m.userId || m.user_id || m.id),
-                ].filter(Boolean)
-              )
-            );
-            // Use ON CONFLICT DO NOTHING and check rowCount so a racing existing trip can never be hijacked
-            const insertRes = await dbPool.query(
-              `INSERT INTO public.trips (
-                id, title, location, destination, start_date, end_date, currency, status,
-                owner_id, owner_name, member_user_ids, invite_code, invite_expires_at, created_at, updated_at
-              ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, NOW(), NOW()
-              )
-              ON CONFLICT (id) DO NOTHING
-              RETURNING id;`,
-              [
-                targetTripId,
-                trip.title || trip.name || "Untitled Trip",
-                trip.location || trip.destination || "Destination",
-                trip.destination || trip.location || "Destination",
-                trip.startDate || new Date().toISOString().split("T")[0],
-                trip.endDate || new Date().toISOString().split("T")[0],
-                trip.currency || "INR",
-                trip.status || "ACTIVE",
-                userId,
-                trip.ownerName || "Traveler",
-                JSON.stringify(memberUserIds),
-                trip.inviteCode || generateSecureInviteCode(),
-                trip.inviteExpiresAt || getDefaultInviteExpiryIso(),
-              ]
-            );
-            if (insertRes.rows.length === 0) {
-              return sendJson(res, 409, { success: false, error: "Trip already exists." });
-            }
-          } else if (isTripAdmin) {
-            const memberUserIds = Array.from(
-              new Set(
-                [
-                  existingOwnerId || userId,
-                  userId,
-                  ...(trip.memberUserIds || existingMemberUserIds),
-                  ...(trip.members || []).map((m) => m.userId || m.user_id || m.id),
-                ].filter(Boolean)
-              )
-            );
-            await dbPool.query(
-              `UPDATE public.trips
-               SET title = $1,
-                   location = $2,
-                   destination = $3,
-                   start_date = $4,
-                   end_date = $5,
-                   currency = $6,
-                   status = $7,
-                   member_user_ids = $8::jsonb,
-                   updated_at = NOW()
-               WHERE id = $9;`,
-              [
-                trip.title || trip.name || "Untitled Trip",
-                trip.location || trip.destination || "Destination",
-                trip.destination || trip.location || "Destination",
-                trip.startDate || new Date().toISOString().split("T")[0],
-                trip.endDate || new Date().toISOString().split("T")[0],
-                trip.currency || "INR",
-                trip.status || "ACTIVE",
-                JSON.stringify(memberUserIds),
-                targetTripId,
-              ]
-            );
-          }
-          // Non-admins updating an existing trip never alter trip metadata, owner_id, member_user_ids, or trip_members
-
-          if (isTripAdmin && Array.isArray(trip.members)) {
-            for (const member of trip.members) {
-              if (!member) continue;
-              const desiredMemId =
-                member.id || member.userId || member.user_id || generateTripMemberId();
-              const memberUserId = String(
-                member.userId || member.user_id || desiredMemId
-              );
-              const persistedMemId = await resolveTripMemberRowId(
-                dbPool,
-                targetTripId,
-                desiredMemId,
-                memberUserId
-              );
-              const upsertMemberSql = `INSERT INTO public.trip_members (
-                  id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)
-                ON CONFLICT (id) DO UPDATE SET
-                  name = EXCLUDED.name,
-                  role = EXCLUDED.role,
-                  avatar_color = EXCLUDED.avatar_color,
-                  phone = EXCLUDED.phone,
-                  email = EXCLUDED.email,
-                  status = EXCLUDED.status
-                WHERE public.trip_members.trip_id = EXCLUDED.trip_id;`;
-              const upsertParams: any[] = [
-                persistedMemId,
-                targetTripId,
-                memberUserId,
-                member.name || "Member",
-                member.role || "participant",
-                member.avatarColor || "#0F6B65",
-                member.phone || "",
-                member.email || "",
-                member.status || "active",
-              ];
-              const writeRes = await dbPool.query(upsertMemberSql, upsertParams);
-              if (writeRes && writeRes.rowCount === 0) {
-                upsertParams[0] = generateTripMemberId();
-                await dbPool.query(upsertMemberSql, upsertParams);
-              }
-            }
-          }
-
-          if (Array.isArray(trip.expenses)) {
-            for (const expense of trip.expenses) {
-              if (!expense || !expense.id) continue;
-              if (!isTripAdmin) {
-                const ownership = await checkExpenseOwnership(dbPool, targetTripId, expense.id, userId);
-                if (ownership.dbError) {
-                  return sendJson(res, 503, { success: false, error: "Database unavailable" });
-                }
-                if (ownership.exists && !ownership.isOwner) {
-                  continue;
-                }
-              }
-              const participantsList =
-                Array.isArray(expense.participants) && expense.participants.length > 0
-                  ? expense.participants
-                  : [expense.paidBy || expense.paid_by || userId];
-              await dbPool.query(
-                `INSERT INTO public.expenses (
-                  id, trip_id, title, amount, category, date, paid_by, payers, created_by,
-                  method, split_type, participants, splits, split_percentages, split_shares,
-                  items, audit_logs, notes, receipt_url, original_amount, original_currency, exchange_rate,
-                  created_at, updated_at, deleted
-                ) VALUES (
-                  $1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9,
-                  $10, $11, $12::jsonb, $13::jsonb, $14::jsonb, $15::jsonb,
-                  $16::jsonb, $17::jsonb, $18, $19, $20, $21, $22,
-                  NOW(), NOW(), $23
+            if (!tripExists) {
+              // Create path: confirmed absent AND ownerId === userId
+              const memberUserIds = Array.from(
+                new Set(
+                  [
+                    userId,
+                    ...(trip.memberUserIds || []),
+                    ...(trip.members || []).map((m) => m.userId || m.user_id || m.id),
+                  ].filter(Boolean)
                 )
-                ON CONFLICT (id) DO UPDATE SET
-                  title = EXCLUDED.title,
-                  amount = EXCLUDED.amount,
-                  category = EXCLUDED.category,
-                  date = EXCLUDED.date,
-                  paid_by = EXCLUDED.paid_by,
-                  payers = EXCLUDED.payers,
-                  method = EXCLUDED.method,
-                  split_type = EXCLUDED.split_type,
-                  participants = EXCLUDED.participants,
-                  splits = EXCLUDED.splits,
-                  split_percentages = EXCLUDED.split_percentages,
-                  split_shares = EXCLUDED.split_shares,
-                  items = EXCLUDED.items,
-                  audit_logs = EXCLUDED.audit_logs,
-                  notes = EXCLUDED.notes,
-                  receipt_url = EXCLUDED.receipt_url,
-                  original_amount = EXCLUDED.original_amount,
-                  original_currency = EXCLUDED.original_currency,
-                  exchange_rate = EXCLUDED.exchange_rate,
-                  deleted = EXCLUDED.deleted,
-                  updated_at = NOW()
-                WHERE public.expenses.trip_id = EXCLUDED.trip_id;`,
+              );
+              // Use ON CONFLICT DO NOTHING and check rowCount so a racing existing trip can never be hijacked
+              const insertRes = await client.query(
+                `INSERT INTO public.trips (
+                  id, title, location, destination, start_date, end_date, currency, status,
+                  owner_id, owner_name, member_user_ids, invite_code, invite_expires_at, created_at, updated_at
+                ) VALUES (
+                  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, NOW(), NOW()
+                )
+                ON CONFLICT (id) DO NOTHING
+                RETURNING id;`,
                 [
-                  expense.id,
                   targetTripId,
-                  expense.title || "Expense",
-                  Number(expense.amount) || 0,
-                  expense.category || "General",
-                  expense.date || new Date().toISOString().split("T")[0],
-                  expense.paidBy || expense.paid_by || "",
-                  JSON.stringify(expense.payers || null),
+                  trip.title || trip.name || "Untitled Trip",
+                  trip.location || trip.destination || "Destination",
+                  trip.destination || trip.location || "Destination",
+                  trip.startDate || new Date().toISOString().split("T")[0],
+                  trip.endDate || new Date().toISOString().split("T")[0],
+                  trip.currency || "INR",
+                  trip.status || "ACTIVE",
                   userId,
-                  expense.method || "equal",
-                  expense.splitType || expense.method || "equal",
-                  JSON.stringify(participantsList),
-                  JSON.stringify(expense.splits || {}),
-                  JSON.stringify(expense.splitPercentages || null),
-                  JSON.stringify(expense.splitShares || null),
-                  JSON.stringify(Array.isArray(expense.items) ? expense.items : null),
-                  JSON.stringify(Array.isArray(expense.auditLogs) ? expense.auditLogs : []),
-                  expense.notes || "",
-                  sanitizeReceiptUrl(expense.receiptUrl),
-                  expense.originalAmount != null ? Number(expense.originalAmount) : null,
-                  expense.currency || null,
-                  expense.exchangeRate != null ? Number(expense.exchangeRate) : null,
-                  Boolean(expense.deleted),
+                  trip.ownerName || "Traveler",
+                  JSON.stringify(memberUserIds),
+                  trip.inviteCode || generateSecureInviteCode(),
+                  trip.inviteExpiresAt || getDefaultInviteExpiryIso(),
                 ]
               );
-            }
-          }
-
-          if (Array.isArray(trip.payments)) {
-            for (const payment of trip.payments) {
-              if (!payment || !payment.id) continue;
-              await dbPool.query(
-                `INSERT INTO public.payments (
-                  id, trip_id, from_member_id, to_member_id, from_user_id, to_user_id,
-                  amount, status, method, note, original_amount, original_currency, exchange_rate,
-                  audit_logs, created_at, updated_at
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, NOW(), NOW())
-                ON CONFLICT (id) DO UPDATE SET
-                  from_member_id = EXCLUDED.from_member_id,
-                  to_member_id = EXCLUDED.to_member_id,
-                  amount = EXCLUDED.amount,
-                  status = EXCLUDED.status,
-                  method = EXCLUDED.method,
-                  note = EXCLUDED.note,
-                  audit_logs = EXCLUDED.audit_logs,
-                  updated_at = NOW()
-                WHERE public.payments.trip_id = EXCLUDED.trip_id;`,
+              if (insertRes.rows.length === 0) {
+                await client.query("ROLLBACK");
+                txOpen = false;
+                return sendJson(res, 409, { success: false, error: "Trip already exists." });
+              }
+            } else if (isTripAdmin) {
+              const memberUserIds = Array.from(
+                new Set(
+                  [
+                    existingOwnerId || userId,
+                    userId,
+                    ...(trip.memberUserIds || existingMemberUserIds),
+                    ...(trip.members || []).map((m) => m.userId || m.user_id || m.id),
+                  ].filter(Boolean)
+                )
+              );
+              await client.query(
+                `UPDATE public.trips
+                 SET title = $1,
+                     location = $2,
+                     destination = $3,
+                     start_date = $4,
+                     end_date = $5,
+                     currency = $6,
+                     status = $7,
+                     member_user_ids = $8::jsonb,
+                     updated_at = NOW()
+                 WHERE id = $9;`,
                 [
-                  payment.id,
+                  trip.title || trip.name || "Untitled Trip",
+                  trip.location || trip.destination || "Destination",
+                  trip.destination || trip.location || "Destination",
+                  trip.startDate || new Date().toISOString().split("T")[0],
+                  trip.endDate || new Date().toISOString().split("T")[0],
+                  trip.currency || "INR",
+                  trip.status || "ACTIVE",
+                  JSON.stringify(memberUserIds),
                   targetTripId,
-                  payment.from || payment.fromUserId || "",
-                  payment.to || payment.toUserId || "",
-                  payment.fromUserId || payment.from || "",
-                  payment.toUserId || payment.to || "",
-                  Number(payment.amount) || 0,
-                  payment.status || "confirmed",
-                  payment.method || "Cash",
-                  payment.note || "",
-                  payment.originalAmount != null ? Number(payment.originalAmount) : null,
-                  payment.currency || null,
-                  payment.exchangeRate != null ? Number(payment.exchangeRate) : null,
-                  JSON.stringify(Array.isArray(payment.auditLogs) ? payment.auditLogs : []),
                 ]
               );
             }
-          }
+            // Non-admins updating an existing trip never alter trip metadata, owner_id, member_user_ids, or trip_members
 
-          if (Array.isArray(trip.activities)) {
-            for (const act of trip.activities) {
-              if (!act || !act.id) continue;
-              await dbPool.query(
-                `INSERT INTO public.activities (
-                  id, trip_id, ts, user_name, action, detail, actor_id, created_at
-                ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-                ON CONFLICT (id) DO NOTHING;`,
-                [
-                  act.id,
+            if (isTripAdmin && Array.isArray(trip.members)) {
+              for (const member of trip.members) {
+                if (!member) continue;
+                const desiredMemId =
+                  member.id || member.userId || member.user_id || generateTripMemberId();
+                const memberUserId = String(
+                  member.userId || member.user_id || desiredMemId
+                );
+                const persistedMemId = await resolveTripMemberRowId(
+                  client,
                   targetTripId,
-                  resolveActivityTimestamp(act.ts),
-                  act.user || act.user_name || "Traveler",
-                  act.action || "updated trip",
-                  act.detail || "",
-                  userId,
-                ]
-              );
+                  desiredMemId,
+                  memberUserId
+                );
+                const upsertMemberSql = `INSERT INTO public.trip_members (
+                    id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
+                  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)
+                  ON CONFLICT (id) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    role = EXCLUDED.role,
+                    avatar_color = EXCLUDED.avatar_color,
+                    phone = EXCLUDED.phone,
+                    email = EXCLUDED.email,
+                    status = EXCLUDED.status
+                  WHERE public.trip_members.trip_id = EXCLUDED.trip_id;`;
+                const upsertParams: any[] = [
+                  persistedMemId,
+                  targetTripId,
+                  memberUserId,
+                  member.name || "Member",
+                  member.role || "participant",
+                  member.avatarColor || "#0F6B65",
+                  member.phone || "",
+                  member.email || "",
+                  member.status || "active",
+                ];
+                const writeRes = await client.query(upsertMemberSql, upsertParams);
+                if (writeRes && writeRes.rowCount === 0) {
+                  upsertParams[0] = generateTripMemberId();
+                  await client.query(upsertMemberSql, upsertParams);
+                }
+              }
             }
+
+            if (Array.isArray(trip.expenses)) {
+              for (const expense of trip.expenses) {
+                if (!expense || !expense.id) continue;
+                if (!isTripAdmin) {
+                  const ownership = await checkExpenseOwnership(client, targetTripId, expense.id, userId);
+                  if (ownership.dbError) {
+                    await client.query("ROLLBACK");
+                    txOpen = false;
+                    return sendJson(res, 503, { success: false, error: "Database unavailable" });
+                  }
+                  if (ownership.exists && !ownership.isOwner) {
+                    continue;
+                  }
+                }
+                const participantsList =
+                  Array.isArray(expense.participants) && expense.participants.length > 0
+                    ? expense.participants
+                    : [expense.paidBy || expense.paid_by || userId];
+                await client.query(
+                  `INSERT INTO public.expenses (
+                    id, trip_id, title, amount, category, date, paid_by, payers, created_by,
+                    method, split_type, participants, splits, split_percentages, split_shares,
+                    items, audit_logs, notes, receipt_url, original_amount, original_currency, exchange_rate,
+                    created_at, updated_at, deleted
+                  ) VALUES (
+                    $1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9,
+                    $10, $11, $12::jsonb, $13::jsonb, $14::jsonb, $15::jsonb,
+                    $16::jsonb, $17::jsonb, $18, $19, $20, $21, $22,
+                    NOW(), NOW(), $23
+                  )
+                  ON CONFLICT (id) DO UPDATE SET
+                    title = EXCLUDED.title,
+                    amount = EXCLUDED.amount,
+                    category = EXCLUDED.category,
+                    date = EXCLUDED.date,
+                    paid_by = EXCLUDED.paid_by,
+                    payers = EXCLUDED.payers,
+                    method = EXCLUDED.method,
+                    split_type = EXCLUDED.split_type,
+                    participants = EXCLUDED.participants,
+                    splits = EXCLUDED.splits,
+                    split_percentages = EXCLUDED.split_percentages,
+                    split_shares = EXCLUDED.split_shares,
+                    items = EXCLUDED.items,
+                    audit_logs = EXCLUDED.audit_logs,
+                    notes = EXCLUDED.notes,
+                    receipt_url = EXCLUDED.receipt_url,
+                    original_amount = EXCLUDED.original_amount,
+                    original_currency = EXCLUDED.original_currency,
+                    exchange_rate = EXCLUDED.exchange_rate,
+                    deleted = EXCLUDED.deleted,
+                    updated_at = NOW()
+                  WHERE public.expenses.trip_id = EXCLUDED.trip_id;`,
+                  [
+                    expense.id,
+                    targetTripId,
+                    expense.title || "Expense",
+                    Number(expense.amount) || 0,
+                    expense.category || "General",
+                    expense.date || new Date().toISOString().split("T")[0],
+                    expense.paidBy || expense.paid_by || "",
+                    JSON.stringify(expense.payers || null),
+                    userId,
+                    expense.method || "equal",
+                    expense.splitType || expense.method || "equal",
+                    JSON.stringify(participantsList),
+                    JSON.stringify(expense.splits || {}),
+                    JSON.stringify(expense.splitPercentages || null),
+                    JSON.stringify(expense.splitShares || null),
+                    JSON.stringify(Array.isArray(expense.items) ? expense.items : null),
+                    JSON.stringify(Array.isArray(expense.auditLogs) ? expense.auditLogs : []),
+                    expense.notes || "",
+                    sanitizeReceiptUrl(expense.receiptUrl),
+                    expense.originalAmount != null ? Number(expense.originalAmount) : null,
+                    expense.currency || null,
+                    expense.exchangeRate != null ? Number(expense.exchangeRate) : null,
+                    Boolean(expense.deleted),
+                  ]
+                );
+              }
+            }
+
+            if (Array.isArray(trip.payments)) {
+              for (const payment of trip.payments) {
+                if (!payment || !payment.id) continue;
+                await client.query(
+                  `INSERT INTO public.payments (
+                    id, trip_id, from_member_id, to_member_id, from_user_id, to_user_id,
+                    amount, status, method, note, original_amount, original_currency, exchange_rate,
+                    audit_logs, created_at, updated_at
+                  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, NOW(), NOW())
+                  ON CONFLICT (id) DO UPDATE SET
+                    from_member_id = EXCLUDED.from_member_id,
+                    to_member_id = EXCLUDED.to_member_id,
+                    amount = EXCLUDED.amount,
+                    status = EXCLUDED.status,
+                    method = EXCLUDED.method,
+                    note = EXCLUDED.note,
+                    audit_logs = EXCLUDED.audit_logs,
+                    updated_at = NOW()
+                  WHERE public.payments.trip_id = EXCLUDED.trip_id;`,
+                  [
+                    payment.id,
+                    targetTripId,
+                    payment.from || payment.fromUserId || "",
+                    payment.to || payment.toUserId || "",
+                    payment.fromUserId || payment.from || "",
+                    payment.toUserId || payment.to || "",
+                    Number(payment.amount) || 0,
+                    payment.status || "confirmed",
+                    payment.method || "Cash",
+                    payment.note || "",
+                    payment.originalAmount != null ? Number(payment.originalAmount) : null,
+                    payment.currency || null,
+                    payment.exchangeRate != null ? Number(payment.exchangeRate) : null,
+                    JSON.stringify(Array.isArray(payment.auditLogs) ? payment.auditLogs : []),
+                  ]
+                );
+              }
+            }
+
+            if (Array.isArray(trip.activities)) {
+              for (const act of trip.activities) {
+                if (!act || !act.id) continue;
+                await client.query(
+                  `INSERT INTO public.activities (
+                    id, trip_id, ts, user_name, action, detail, actor_id, created_at
+                  ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+                  ON CONFLICT (id) DO NOTHING;`,
+                  [
+                    act.id,
+                    targetTripId,
+                    resolveActivityTimestamp(act.ts),
+                    act.user || act.user_name || "Traveler",
+                    act.action || "updated trip",
+                    act.detail || "",
+                    userId,
+                  ]
+                );
+              }
+            }
+            await client.query("COMMIT");
+            txOpen = false;
+          } catch (err) {
+            if (txOpen) {
+              try {
+                await client.query("ROLLBACK");
+              } catch {}
+            }
+            throw err;
+          } finally {
+            client.release();
           }
           break;
         }
 
         case "DELETE_TRIP": {
-          await dbPool.query("DELETE FROM public.activities WHERE trip_id = $1;", [tripId]);
-          await dbPool.query("DELETE FROM public.expenses WHERE trip_id = $1;", [tripId]);
-          await dbPool.query("DELETE FROM public.payments WHERE trip_id = $1;", [tripId]);
-          await dbPool.query("DELETE FROM public.trip_members WHERE trip_id = $1;", [tripId]);
-          await dbPool.query("DELETE FROM public.trips WHERE id = $1;", [tripId]);
+          const client = await dbPool.connect();
+          let txOpen = false;
+          try {
+            await client.query("BEGIN");
+            txOpen = true;
+            await client.query("DELETE FROM public.activities WHERE trip_id = $1;", [tripId]);
+            await client.query("DELETE FROM public.expenses WHERE trip_id = $1;", [tripId]);
+            await client.query("DELETE FROM public.payments WHERE trip_id = $1;", [tripId]);
+            await client.query("DELETE FROM public.trip_members WHERE trip_id = $1;", [tripId]);
+            await client.query("DELETE FROM public.trips WHERE id = $1;", [tripId]);
+            await client.query("COMMIT");
+            txOpen = false;
+          } catch (err) {
+            if (txOpen) {
+              try {
+                await client.query("ROLLBACK");
+              } catch {}
+            }
+            throw err;
+          } finally {
+            client.release();
+          }
           break;
         }
       }

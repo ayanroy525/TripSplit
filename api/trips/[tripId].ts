@@ -1207,9 +1207,14 @@ async function handler(req: any, res: any) {
     );
 
     if (dbPool) {
+      const client = await dbPool.connect();
+      let txOpen = false;
       try {
+        await client.query("BEGIN");
+        txOpen = true;
+
         if (!tripExists) {
-          const insertRes = await dbPool.query(
+          const insertRes = await client.query(
             `INSERT INTO public.trips (
               id, title, location, destination, start_date, end_date, currency, status,
               owner_id, owner_name, member_user_ids, invite_code, invite_expires_at, created_at, updated_at
@@ -1235,10 +1240,12 @@ async function handler(req: any, res: any) {
             ]
           );
           if (insertRes.rows.length === 0) {
+            await client.query("ROLLBACK");
+            txOpen = false;
             return sendJson(res, 409, { success: false, error: "Trip already exists." });
           }
         } else if (canManageTripRoles) {
-          await dbPool.query(
+          await client.query(
             `UPDATE public.trips
              SET title = $1,
                  location = $2,
@@ -1271,12 +1278,12 @@ async function handler(req: any, res: any) {
               member.id || member.userId || member.user_id || generateTripMemberId();
             const memberUserId = member.userId || member.user_id || desiredMemId;
             const memId = await resolveTripMemberRowId(
-              dbPool,
+              client,
               targetTripId,
               desiredMemId,
               memberUserId
             );
-            await dbPool.query(
+            await client.query(
               `INSERT INTO public.trip_members (
                 id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
               ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)
@@ -1307,34 +1314,45 @@ async function handler(req: any, res: any) {
           for (const exp of trip.expenses) {
             if (!exp || !exp.id) continue;
             if (!canManageTripRoles) {
-              const ownership = await checkExpenseOwnership(dbPool, targetTripId, exp.id, userId);
+              const ownership = await checkExpenseOwnership(client, targetTripId, exp.id, userId);
               if (ownership.dbError) {
+                await client.query("ROLLBACK");
+                txOpen = false;
                 return sendJson(res, 503, { success: false, error: "Database unavailable" });
               }
               if (ownership.exists && !ownership.isOwner) continue;
             }
-            await upsertExpenseInDb(dbPool, targetTripId, exp, userId);
+            await upsertExpenseInDb(client, targetTripId, exp, userId);
           }
         }
 
         if (Array.isArray(trip.payments)) {
           for (const pay of trip.payments) {
             if (!pay || !pay.id) continue;
-            await upsertPaymentInDb(dbPool, targetTripId, pay);
+            await upsertPaymentInDb(client, targetTripId, pay);
           }
         }
 
         if (Array.isArray(trip.activities)) {
           for (const act of trip.activities) {
             if (!act || !act.id) continue;
-            await insertActivityInDb(dbPool, targetTripId, act, userId);
+            await insertActivityInDb(client, targetTripId, act, userId);
           }
         }
 
+        await client.query("COMMIT");
+        txOpen = false;
         return sendJson(res, 200, { success: true, tripId: targetTripId });
       } catch (err) {
+        if (txOpen) {
+          try {
+            await client.query("ROLLBACK");
+          } catch {}
+        }
         console.error("Error upserting trip:", err);
         return sendJson(res, 503, { success: false, error: "Database unavailable" });
+      } finally {
+        client.release();
       }
     }
 
@@ -2232,15 +2250,28 @@ async function handler(req: any, res: any) {
     }
 
     if (dbPool) {
+      const client = await dbPool.connect();
+      let txOpen = false;
       try {
-        await dbPool.query("DELETE FROM public.activities WHERE trip_id = $1;", [tripId]);
-        await dbPool.query("DELETE FROM public.expenses WHERE trip_id = $1;", [tripId]);
-        await dbPool.query("DELETE FROM public.payments WHERE trip_id = $1;", [tripId]);
-        await dbPool.query("DELETE FROM public.trip_members WHERE trip_id = $1;", [tripId]);
-        await dbPool.query("DELETE FROM public.trips WHERE id = $1;", [tripId]);
+        await client.query("BEGIN");
+        txOpen = true;
+        await client.query("DELETE FROM public.activities WHERE trip_id = $1;", [tripId]);
+        await client.query("DELETE FROM public.expenses WHERE trip_id = $1;", [tripId]);
+        await client.query("DELETE FROM public.payments WHERE trip_id = $1;", [tripId]);
+        await client.query("DELETE FROM public.trip_members WHERE trip_id = $1;", [tripId]);
+        await client.query("DELETE FROM public.trips WHERE id = $1;", [tripId]);
+        await client.query("COMMIT");
+        txOpen = false;
         return sendJson(res, 200, { success: true, tripId });
       } catch {
+        if (txOpen) {
+          try {
+            await client.query("ROLLBACK");
+          } catch {}
+        }
         return sendJson(res, 503, { success: false, error: "Database unavailable" });
+      } finally {
+        client.release();
       }
     }
 

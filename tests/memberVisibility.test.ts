@@ -638,6 +638,7 @@ describe("Member visibility regression tests", () => {
         return { rows: [] };
       },
     };
+    mockPool.connect = async () => ({ query: mockPool.query.bind(mockPool), release() {} });
     setPoolForTesting(mockPool);
 
     const token = generateSessionToken("u_db_owner", "owner@example.com", "Owner", 1);
@@ -761,6 +762,7 @@ describe("Member visibility regression tests", () => {
         return { rows: [] };
       },
     };
+    mockPool.connect = async () => ({ query: mockPool.query.bind(mockPool), release() {} });
     setPoolForTesting(mockPool);
 
     const token = generateSessionToken("u_sync_db_owner", "owner@example.com", "Owner", 1);
