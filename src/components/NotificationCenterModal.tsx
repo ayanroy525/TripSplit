@@ -362,7 +362,7 @@ export function NotificationCenterModal({
 
         {/* Modal Body */}
         <div
-          className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3"
+          className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 pb-8"
           style={{ backgroundColor: "var(--c-paper, #0F172A)" }}
         >
           {activeTab === "inbox" && (
@@ -436,7 +436,7 @@ export function NotificationCenterModal({
                   { id: "all", label: "All", count: notifications.length },
                   { id: "unread", label: "Unread", count: unreadCount },
                   { id: "expense", label: "Expenses" },
-                  { id: "settlement", label: "Settlements" },
+                  { id: "settlement", label: "Settle" },
                   { id: "member", label: "Members" },
                 ].map((f) => {
                   const isActive = filterType === f.id;
@@ -559,11 +559,15 @@ export function NotificationCenterModal({
                             <div className="flex items-center justify-between gap-2 mb-0.5">
                               <div className="flex items-center gap-2 min-w-0">
                                 <span
-                                  className="text-xs font-bold truncate"
+                                  className="text-xs font-bold line-clamp-2"
                                   style={{
                                     color: !n.read
                                       ? "var(--c-ink, #F8FAFC)"
                                       : "var(--c-inkSoft, #94A3B8)",
+                                    display: "-webkit-box",
+                                    WebkitLineClamp: 2,
+                                    WebkitBoxOrient: "vertical",
+                                    overflow: "hidden",
                                   }}
                                 >
                                   {n.title}
@@ -609,8 +613,14 @@ export function NotificationCenterModal({
                                     {n.actorName.charAt(0).toUpperCase()}
                                   </div>
                                   <span
-                                    className="font-semibold truncate max-w-[90px]"
-                                    style={{ color: "var(--c-ink, #F8FAFC)" }}
+                                    className="font-semibold line-clamp-2"
+                                    style={{
+                                      color: "var(--c-ink, #F8FAFC)",
+                                      display: "-webkit-box",
+                                      WebkitLineClamp: 2,
+                                      WebkitBoxOrient: "vertical",
+                                      overflow: "hidden",
+                                    }}
                                   >
                                     {n.actorName}
                                   </span>
@@ -620,8 +630,14 @@ export function NotificationCenterModal({
 
                                 {/* Trip Tag */}
                                 <span
-                                  className="font-medium truncate max-w-[120px]"
-                                  style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                                  className="font-medium line-clamp-2"
+                                  style={{
+                                    color: "var(--c-inkSoft, #94A3B8)",
+                                    display: "-webkit-box",
+                                    WebkitLineClamp: 2,
+                                    WebkitBoxOrient: "vertical",
+                                    overflow: "hidden",
+                                  }}
                                 >
                                   {n.tripTitle}
                                 </span>
