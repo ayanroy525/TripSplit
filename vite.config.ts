@@ -50,7 +50,7 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: [
           'favicon.ico',
           'apple-touch-icon.png',
@@ -95,8 +95,11 @@ export default defineConfig(() => {
           // Never emit service-worker source maps into dist/ (build.sourcemap is "hidden").
           sourcemap: false,
           cleanupOutdatedCaches: true,
-          skipWaiting: true,
-          clientsClaim: true,
+          // Prompt strategy: the new service worker waits until the user taps
+          // "Update Now" in the banner, instead of force-reloading open tabs
+          // mid-use on every deploy (which looked like an app crash).
+          skipWaiting: false,
+          clientsClaim: false,
           navigateFallbackDenylist: [/^\/api\//],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],

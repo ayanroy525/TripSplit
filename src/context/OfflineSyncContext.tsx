@@ -38,7 +38,9 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     setSentryNetworkTag(isOnline);
   }, [isOnline]);
 
-  // Register PWA Service Worker with proactive update checks & automatic refresh on new deploy
+  // Register PWA Service Worker with proactive update checks. Updates are
+  // user-confirmed via the banner (prompt strategy): the controllerchange
+  // reload below only fires after the user taps "Update Now", never mid-use.
   useEffect(() => {
     let registrationRef: ServiceWorkerRegistration | undefined;
     let refreshing = false;

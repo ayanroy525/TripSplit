@@ -17,6 +17,7 @@ import { useNotifications } from "./context/NotificationContext";
 import { useTripData } from "./hooks/useTripData";
 import { useTripActions } from "./hooks/useTripActions";
 import { getTripPermissions } from "./utils/permissions";
+import { loadSavedNavState, saveNavState } from "./utils/navPersistence";
 import { setSentryTripTag } from "./utils/sentry";
 
 // Views (Initial & Core)
@@ -150,6 +151,32 @@ export default function App() {
   // 3. UI Presentation States
   const [isInsideTrip, setIsInsideTrip] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>("home");
+
+  // Persist "inside trip + tab" per user so any reload (SW update, browser
+  // tab discard, crash) returns the user where they were instead of the
+  // Trips hub. Restore runs once per user+trip, then every change is saved.
+  const navRestoreKeyRef = React.useRef("");
+  React.useEffect(() => {
+    const navUserId = authUser?.id || "";
+    if (!navUserId || !trip || typeof window === "undefined") return;
+
+    const restoreKey = `${navUserId}:${trip.id}`;
+    if (navRestoreKeyRef.current !== restoreKey) {
+      navRestoreKeyRef.current = restoreKey;
+      const saved = loadSavedNavState(window.localStorage, navUserId);
+      if (saved?.inside && saved.tripId === trip.id) {
+        setIsInsideTrip(true);
+        setActiveTab(saved.tab);
+        return;
+      }
+    }
+
+    saveNavState(window.localStorage, navUserId, {
+      tripId: trip.id,
+      inside: isInsideTrip,
+      tab: activeTab,
+    });
+  }, [authUser?.id, trip?.id, isInsideTrip, activeTab]);
   const isAdmin = Boolean(
     authUser?.email && authUser.email.toLowerCase() === "ayanroy525@gmail.com"
   );
