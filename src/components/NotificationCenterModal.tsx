@@ -535,7 +535,7 @@ export function NotificationCenterModal({
                         onClick={() => {
                           if (!n.read) markAsRead(n.id);
                         }}
-                        className="group relative p-3.5 rounded-xl border transition-all cursor-pointer shadow-xs"
+                        className="group relative p-3 rounded-xl border transition-all cursor-pointer"
                         style={{
                           backgroundColor: !n.read
                             ? "var(--c-card-unread, #172554)"
@@ -545,138 +545,95 @@ export function NotificationCenterModal({
                             : "var(--c-line, #334155)",
                         }}
                       >
-                        <div className="flex items-start gap-3">
+                        <div className="flex items-start gap-2.5">
                           {/* Icon Container */}
                           <div
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${meta.bg} shadow-2xs`}
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${meta.bg}`}
                           >
                             {meta.icon}
                           </div>
 
                           {/* Main Body */}
                           <div className="flex-1 min-w-0">
-                            {/* Top row: Title + unread dot + time */}
-                            <div className="flex items-center justify-between gap-2 mb-0.5">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span
-                                  className="text-xs font-bold line-clamp-2"
-                                  style={{
-                                    color: !n.read
-                                      ? "var(--c-ink, #F8FAFC)"
-                                      : "var(--c-inkSoft, #94A3B8)",
-                                    display: "-webkit-box",
-                                    WebkitLineClamp: 2,
-                                    WebkitBoxOrient: "vertical",
-                                    overflow: "hidden",
-                                  }}
-                                >
-                                  {n.title}
-                                </span>
+                            {/* Single-line summary: what happened + when */}
+                            <div className="flex items-start justify-between gap-2">
+                              <p
+                                className="text-xs leading-snug break-words"
+                                style={{
+                                  color: !n.read
+                                    ? "var(--c-ink, #F8FAFC)"
+                                    : "var(--c-inkSoft, #94A3B8)",
+                                }}
+                              >
+                                {n.body}
+                              </p>
+                              <div className="flex items-center gap-1.5 shrink-0">
                                 {!n.read && (
                                   <span
-                                    className="w-2 h-2 rounded-full shrink-0"
+                                    className="w-2 h-2 rounded-full"
                                     style={{ backgroundColor: "var(--c-teal, #0F6B65)" }}
                                     title="Unread"
                                   />
                                 )}
-                              </div>
-                              <span
-                                className="text-[11px] font-medium shrink-0"
-                                style={{ color: "var(--c-inkSoft, #94A3B8)" }}
-                              >
-                                {formatTimeAgo(n.timestamp)}
-                              </span>
-                            </div>
-
-                            {/* Message body */}
-                            <p
-                              className="text-xs leading-relaxed break-words mb-2"
-                              style={{ color: "var(--c-inkSoft, #94A3B8)" }}
-                            >
-                              {n.body}
-                            </p>
-
-                            {/* Bottom row: Meta pill + action */}
-                            <div
-                              className="flex items-center justify-between gap-2 pt-2 border-t text-[11px]"
-                              style={{ borderColor: "var(--c-line, #334155)" }}
-                            >
-                              <div className="flex items-center gap-2 truncate">
-                                {/* Actor */}
-                                <div className="flex items-center gap-1.5 truncate">
-                                  <div
-                                    className="w-4 h-4 rounded-full text-[9px] font-bold text-white flex items-center justify-center shrink-0"
-                                    style={{
-                                      backgroundColor: n.actorAvatarColor || "#0F6B65",
-                                    }}
-                                  >
-                                    {n.actorName.charAt(0).toUpperCase()}
-                                  </div>
-                                  <span
-                                    className="font-semibold line-clamp-2"
-                                    style={{
-                                      color: "var(--c-ink, #F8FAFC)",
-                                      display: "-webkit-box",
-                                      WebkitLineClamp: 2,
-                                      WebkitBoxOrient: "vertical",
-                                      overflow: "hidden",
-                                    }}
-                                  >
-                                    {n.actorName}
-                                  </span>
-                                </div>
-
-                                <span style={{ color: "var(--c-line, #334155)" }}>•</span>
-
-                                {/* Trip Tag */}
                                 <span
-                                  className="font-medium line-clamp-2"
-                                  style={{
-                                    color: "var(--c-inkSoft, #94A3B8)",
-                                    display: "-webkit-box",
-                                    WebkitLineClamp: 2,
-                                    WebkitBoxOrient: "vertical",
-                                    overflow: "hidden",
-                                  }}
+                                  className="text-[10px] font-medium whitespace-nowrap"
+                                  style={{ color: "var(--c-inkSoft, #94A3B8)" }}
                                 >
-                                  {n.tripTitle}
+                                  {formatTimeAgo(n.timestamp)}
                                 </span>
                               </div>
+                            </div>
 
-                              {/* Actions */}
-                              <div className="flex items-center gap-1 shrink-0">
+                            {/* Context line: trip + category + View, only when useful */}
+                            <div className="flex items-center gap-2 mt-1.5 text-[11px]">
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded-md border shrink-0"
+                                style={{
+                                  color: meta.accentColor,
+                                  backgroundColor: "var(--c-paperDark, #1E293B)",
+                                  borderColor: "var(--c-line, #334155)",
+                                }}
+                              >
+                                {meta.badge}
+                              </span>
+                              <span
+                                className="font-medium truncate min-w-0"
+                                style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                                title={n.tripTitle}
+                              >
+                                {n.tripTitle}
+                              </span>
+                              <div className="flex items-center gap-0.5 ml-auto shrink-0">
                                 {n.targetTab && (
                                   <button
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       markAsRead(n.id);
-                                      if (n.targetTab) onNavigateTab(n.targetTab);
+                                      onNavigateTab(n.targetTab);
                                       onClose();
                                     }}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer hover:opacity-80"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer hover:opacity-80"
                                     style={{
                                       color: "var(--c-teal, #0F6B65)",
                                       backgroundColor:
                                         "var(--c-tealSoft, rgba(15, 107, 101, 0.12))",
                                     }}
                                   >
-                                    <span>View</span>
-                                    <ArrowRight size={11} />
+                                    View <ArrowRight size={10} />
                                   </button>
                                 )}
-
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     deleteNotification(n.id);
                                   }}
-                                  className="p-1 rounded transition-colors cursor-pointer hover:opacity-80"
+                                  className="p-1 rounded cursor-pointer hover:opacity-80"
                                   style={{ color: "var(--c-inkSoft, #94A3B8)" }}
                                   title="Delete"
                                 >
-                                  <Trash2 size={12} />
+                                  <Trash2 size={11} />
                                 </button>
                               </div>
                             </div>

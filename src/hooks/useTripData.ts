@@ -133,6 +133,7 @@ export function useTripData({ authUser, onNotify }: UseTripDataOptions) {
               body: "You do not have access to this trip or it does not exist.",
               actorName: "System",
               actorAvatarColor: "#F59E0B",
+              skipInbox: true,
             });
           }
           setActiveTripId(currentAuthorizedTrips[0].id);

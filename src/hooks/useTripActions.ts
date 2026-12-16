@@ -79,6 +79,7 @@ export function useTripActions({
       actorName: currentUser?.name || "System",
       actorAvatarColor: currentUser?.avatarColor || "#DC2626",
       skipPush: true,
+      skipInbox: true,
     });
   };
 
@@ -143,7 +144,9 @@ export function useTripActions({
         actorAvatarColor: currentUser.avatarColor,
         amount: expenseToSave.amount,
         currency: trip.currency,
+        relatedId: expenseToSave.id,
         targetTab: "expenses",
+        selfAuthored: true,
       });
 
       triggerConfetti();
@@ -256,7 +259,9 @@ export function useTripActions({
         actorAvatarColor: currentUser.avatarColor,
         amount: authoritativePayment.amount,
         currency: trip.currency,
+        relatedId: authoritativePayment.id,
         targetTab: "settlement",
+        selfAuthored: true,
       });
 
       triggerConfetti();
@@ -317,7 +322,9 @@ export function useTripActions({
         actorAvatarColor: currentUser.avatarColor,
         amount: updatedPayment.amount,
         currency: trip.currency,
+        relatedId: paymentId,
         targetTab: "settlement",
+        selfAuthored: true,
       });
     } catch (err: any) {
       console.error("Failed to confirm payment:", err);

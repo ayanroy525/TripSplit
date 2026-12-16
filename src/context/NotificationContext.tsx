@@ -1,11 +1,40 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import { AppNotification, NotificationPreferences, NotificationType, NavTab } from "../types";
 import { playNotificationChime } from "../utils/notificationSound";
+import { AuthContext } from "./AuthContext";
 
 export interface ToastItem {
   id: string;
   notification: AppNotification;
   duration?: number;
+}
+
+export interface NotifyPayload {
+  tripId: string;
+  tripTitle: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  actorName: string;
+  actorAvatarColor?: string;
+  amount?: number;
+  currency?: string;
+  relatedId?: string;
+  targetTab?: NavTab;
+  skipPush?: boolean;
+  skipToast?: boolean;
+  /**
+   * Toast-only alerts (permission/API errors, test alerts) must NOT land
+   * in the notification inbox: an inbox is for activity, not for
+   * confirmations of a button you just pressed.
+   */
+  skipInbox?: boolean;
+  /**
+   * An action the signed-in user performed themselves. It is real
+   * activity worth keeping in the feed, but it must be stored as READ —
+   * you should never get an "unread" badge for something you just did.
+   */
+  selfAuthored?: boolean;
 }
 
 interface NotificationContextType {
@@ -16,21 +45,7 @@ interface NotificationContextType {
   preferences: NotificationPreferences;
   isPushSupported: boolean;
   requestPushPermission: () => Promise<boolean>;
-  notify: (payload: {
-    tripId: string;
-    tripTitle: string;
-    type: NotificationType;
-    title: string;
-    body: string;
-    actorName: string;
-    actorAvatarColor?: string;
-    amount?: number;
-    currency?: string;
-    relatedId?: string;
-    targetTab?: NavTab;
-    skipPush?: boolean;
-    skipToast?: boolean;
-  }) => void;
+  notify: (payload: NotifyPayload) => void;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
   clearAll: () => void;
@@ -45,6 +60,13 @@ const NotificationContext = createContext<NotificationContextType | undefined>(u
 const STORAGE_NOTIFICATIONS_KEY = "splittrip_notifications_v2";
 const STORAGE_PREFS_KEY = "splittrip_notification_prefs_v2";
 
+/** Inbox cap: a notification center is recent activity, not an archive. */
+export const MAX_NOTIFICATIONS = 50;
+
+/** Legacy fake/demo entries that must never resurface in a real user's inbox. */
+const SEEDED_ID_PREFIX = "notif_init_";
+const SEEDED_TRIP_ID = "trip_puri_2026";
+
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   browserPush: true,
   inAppToasts: true,
@@ -56,69 +78,116 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   notifyOnCompletion: true,
 };
 
-// Initial seed notifications so user immediately sees activity history
-const INITIAL_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: "notif_init_1",
-    tripId: "trip_puri_2026",
-    tripTitle: "Puri Weekend 🌊",
-    type: "expense_added",
-    title: "New Expense Added",
-    body: "Alex added 'Resort Villa Booking' for ₹14,500",
-    actorName: "Alex",
-    actorAvatarColor: "#E39A2D",
-    amount: 14500,
-    currency: "INR",
-    targetTab: "expenses",
-    read: false,
-    timestamp: new Date(Date.now() - 1000 * 60 * 25).toISOString(),
-  },
-  {
-    id: "notif_init_2",
-    tripId: "trip_puri_2026",
-    tripTitle: "Puri Weekend 🌊",
-    type: "payment_recorded",
-    title: "Manual Settlement Recorded",
-    body: "Rohit recorded a manual payment of ₹2,400 to Alex. Waiting for confirmation.",
-    actorName: "Rohit",
-    actorAvatarColor: "#0F6B65",
-    amount: 2400,
-    currency: "INR",
-    targetTab: "settlement",
-    read: false,
-    timestamp: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
-  },
-  {
-    id: "notif_init_3",
-    tripId: "trip_puri_2026",
-    tripTitle: "Puri Weekend 🌊",
-    type: "member_joined",
-    title: "New Member Joined",
-    body: "Sneha joined Puri Weekend trip via invite link",
-    actorName: "Sneha",
-    actorAvatarColor: "#C2543A",
-    targetTab: "expenses",
-    read: true,
-    timestamp: new Date(Date.now() - 1000 * 60 * 360).toISOString(),
-  },
-];
-
-export function NotificationProvider({ children }: { children: React.ReactNode }) {
-  // 1. Notification list state
-  const [notifications, setNotifications] = useState<AppNotification[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_NOTIFICATIONS_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // Ignore errors
+/**
+ * True when an identical notification already exists in the inbox.
+ * Retried saves / double invocations previously stacked up dozens of
+ * copies of the same alert (e.g. 37 unread copies of one settlement).
+ */
+export function isDuplicateNotification(
+  existing: AppNotification[],
+  candidate: Pick<AppNotification, "type" | "title" | "body" | "tripId" | "relatedId">
+): boolean {
+  return existing.some((n) => {
+    if (candidate.relatedId && n.relatedId) {
+      return n.relatedId === candidate.relatedId && n.type === candidate.type;
     }
-    return INITIAL_NOTIFICATIONS;
+    return (
+      n.type === candidate.type &&
+      n.title === candidate.title &&
+      n.body === candidate.body &&
+      n.tripId === candidate.tripId
+    );
+  });
+}
+
+/**
+ * Sanitize a persisted inbox before showing it:
+ * - drops malformed entries, the old hard-coded seed notifications and
+ *   entries from the fake seed trip
+ * - drops legacy "system" alerts (those were error toasts, not inbox mail)
+ * - marks legacy self-action alerts (actor === current user) as read — the
+ *   old code stored them as unread notifications for the person who acted
+ * - collapses exact duplicates, newest first, capped at MAX_NOTIFICATIONS
+ */
+export function cleanStoredNotifications(
+  raw: unknown,
+  currentUserName?: string | null
+): AppNotification[] {
+  if (!Array.isArray(raw)) return [];
+  const selfName = currentUserName?.trim().toLowerCase();
+
+  const valid = raw.filter((item): item is AppNotification => {
+    if (!item || typeof item !== "object") return false;
+    const n = item as AppNotification;
+    if (typeof n.id !== "string" || typeof n.title !== "string" || typeof n.body !== "string") return false;
+    if (typeof n.timestamp !== "string" || Number.isNaN(Date.parse(n.timestamp))) return false;
+    if (n.id.startsWith(SEEDED_ID_PREFIX)) return false;
+    if (n.tripId === SEEDED_TRIP_ID) return false;
+    if (n.type === "system") return false;
+    return true;
   });
 
-  // 2. Preferences state
+  valid.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+
+  const cleaned: AppNotification[] = [];
+  const seenIds = new Set<string>();
+  for (const n of valid) {
+    if (seenIds.has(n.id)) continue;
+    if (isDuplicateNotification(cleaned, n)) continue;
+    seenIds.add(n.id);
+    const isSelfAction =
+      Boolean(selfName) &&
+      typeof n.actorName === "string" &&
+      n.actorName.trim().toLowerCase() === selfName;
+    cleaned.push({ ...n, read: Boolean(n.read) || isSelfAction });
+    if (cleaned.length >= MAX_NOTIFICATIONS) break;
+  }
+  return cleaned;
+}
+
+function loadNotifications(storageKey: string, currentUserName?: string | null): AppNotification[] {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (!saved) return [];
+    return cleanStoredNotifications(JSON.parse(saved), currentUserName);
+  } catch {
+    return [];
+  }
+}
+
+export function NotificationProvider({ children }: { children: React.ReactNode }) {
+  // Auth is optional here (provider ordering in main.tsx guarantees it,
+  // but isolated renders/tests may mount without it). When present, the
+  // inbox is scoped per account so one user's alerts never surface in
+  // another user's session on a shared browser.
+  const auth = useContext(AuthContext);
+  const userId = auth?.currentUser?.id ?? null;
+  const userName = auth?.currentUser?.name ?? null;
+  const storageKey = userId ? `${STORAGE_NOTIFICATIONS_KEY}:${userId}` : STORAGE_NOTIFICATIONS_KEY;
+
+  // 1. Notification list state. Starts empty: a brand-new user has no
+  // activity yet, so the inbox must not invent fake Alex/Rohit/Sneha
+  // notifications about a trip that is not theirs.
+  const [notifications, setNotifications] = useState<AppNotification[]>(() =>
+    loadNotifications(storageKey, userName)
+  );
+  const notificationsRef = useRef(notifications);
+  useEffect(() => {
+    notificationsRef.current = notifications;
+  }, [notifications]);
+
+  // Reload when the signed-in account changes.
+  const prevUserIdRef = useRef(userId);
+  useEffect(() => {
+    if (prevUserIdRef.current === userId) return;
+    prevUserIdRef.current = userId;
+    setNotifications(loadNotifications(storageKey, userName));
+    setToasts([]);
+    // storageKey/userName are derived from userId; userId is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  // 2. Preferences state (device-level, intentionally not user-scoped)
   const [preferences, setPreferences] = useState<NotificationPreferences>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_PREFS_KEY);
@@ -144,25 +213,25 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
   const isPushSupported = pushPermission !== "unsupported";
 
-  // Persist notifications
+  // Persist notifications (scoped to the active account)
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_NOTIFICATIONS_KEY, JSON.stringify(notifications.slice(0, 100)));
+      localStorage.setItem(storageKey, JSON.stringify(notifications.slice(0, MAX_NOTIFICATIONS)));
     } catch {
       // Ignore quota errors
     }
-  }, [notifications]);
+  }, [notifications, storageKey]);
 
   // Persist preferences
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(preferences));
     } catch {
-      // Ignore errors
+      // Ignore quota errors
     }
   }, [preferences]);
 
-  // Sync push permission on mount & visibility change
+  // Sync push permission on mount
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) {
       setPushPermission(Notification.permission);
@@ -195,21 +264,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
   // Dispatch both in-app and push notification
   const notify = useCallback(
-    (payload: {
-      tripId: string;
-      tripTitle: string;
-      type: NotificationType;
-      title: string;
-      body: string;
-      actorName: string;
-      actorAvatarColor?: string;
-      amount?: number;
-      currency?: string;
-      relatedId?: string;
-      targetTab?: "expenses" | "settlement" | "analytics" | "activity";
-      skipPush?: boolean;
-      skipToast?: boolean;
-    }) => {
+    (payload: NotifyPayload) => {
       // Check user preferences filter
       if (
         (payload.type.startsWith("expense") && !preferences.notifyOnExpense) ||
@@ -217,6 +272,11 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         (payload.type.startsWith("member") && !preferences.notifyOnMember) ||
         (payload.type === "debt_reminder" && !preferences.notifyOnReminder)
       ) {
+        return;
+      }
+
+      // Never stack a second copy of the same alert in the inbox.
+      if (!payload.skipInbox && isDuplicateNotification(notificationsRef.current, payload)) {
         return;
       }
 
@@ -234,21 +294,32 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         currency: payload.currency || "INR",
         relatedId: payload.relatedId,
         targetTab: payload.targetTab || "expenses",
-        read: false,
+        // Your own actions are read immediately — no fake unread badge.
+        read:
+          Boolean(payload.skipInbox || payload.selfAuthored) ||
+          Boolean(
+            userName &&
+              payload.actorName &&
+              payload.actorName.trim().toLowerCase() === userName.trim().toLowerCase()
+          ),
         timestamp: new Date().toISOString(),
       };
 
-      // 1. Add to In-App notification list
-      setNotifications((prev) => [newNotif, ...prev]);
+      // 1. Add to the inbox unless this is a toast-only alert
+      //    (own action confirmations and errors).
+      if (!payload.skipInbox) {
+        notificationsRef.current = [newNotif, ...notificationsRef.current].slice(0, MAX_NOTIFICATIONS);
+        setNotifications((prev) => [newNotif, ...prev].slice(0, MAX_NOTIFICATIONS));
 
-      // 2. Play sound chime if enabled
-      if (preferences.soundEnabled) {
-        const soundType = payload.type.startsWith("payment")
-          ? "success"
-          : payload.type === "debt_reminder"
-          ? "alert"
-          : "default";
-        playNotificationChime(soundType);
+        // 2. Play sound chime if enabled
+        if (preferences.soundEnabled) {
+          const soundType = payload.type.startsWith("payment")
+            ? "success"
+            : payload.type === "debt_reminder"
+            ? "alert"
+            : "default";
+          playNotificationChime(soundType);
+        }
       }
 
       // 3. Show In-App Toast banner if enabled
@@ -264,6 +335,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
       // 4. Dispatch Browser / Web Push Notification if granted & enabled
       if (
+        !payload.skipInbox &&
         preferences.browserPush &&
         !payload.skipPush &&
         typeof window !== "undefined" &&
@@ -288,7 +360,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         }
       }
     },
-    [preferences, dismissToast]
+    [preferences, dismissToast, userName]
   );
 
   const markAsRead = useCallback((id: string) => {
@@ -320,19 +392,20 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       await requestPushPermission();
     }
 
+    const actorName = userName || "TripSplit";
     notify({
       tripId: "demo",
-      tripTitle: "Goa Vacation 🌴",
-      type: "expense_added",
-      title: "Test Push & App Alert 🚀",
-      body: "Sneha added 'Dinner & Cocktails' for ₹3,850 (Your share: ₹1,283)",
-      actorName: "Sneha",
-      actorAvatarColor: "#0F6B65",
-      amount: 3850,
-      currency: "INR",
+      tripTitle: "TripSplit",
+      type: "system",
+      title: "Test notification",
+      body: `${actorName}, this is a test alert. You're all set!`,
+      actorName,
+      actorAvatarColor: auth?.currentUser?.avatarColor || "#0F6B65",
       targetTab: "expenses",
+      skipInbox: true,
     });
-  }, [notify, requestPushPermission]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notify, requestPushPermission, userName]);
 
   return (
     <NotificationContext.Provider
