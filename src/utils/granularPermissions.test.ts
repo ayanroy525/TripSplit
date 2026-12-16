@@ -525,4 +525,40 @@ describe("Live Database RLS Security & IDOR Prevention", () => {
     );
     expect(delMemRes.rowCount).toBe(1);
   });
+
+  it("owner is admin even when caller passes the member-row id and the row role is participant (Sikkim regression)", () => {
+    // Legacy data: owner account id is trip.ownerId + member.userId, but the
+    // member row id differs and its stored role is still "participant".
+    // PeopleView passes the member-row id as the identity — the owner must
+    // still resolve to admin (otherwise Manage/manual-add is hidden).
+    const legacyOwnerMember: Member = {
+      id: "row_legacy_123",
+      userId: "u_owner_account",
+      name: "Owner Legacy",
+      role: "participant",
+      avatarColor: "#0F6B65",
+    };
+    const legacyTrip: Trip = {
+      id: "trip_sikkim_legacy",
+      title: "Sikkim",
+      location: "Sikkim",
+      destination: "Sikkim",
+      startDate: "2026-12-01",
+      endDate: "2026-12-05",
+      currency: "INR",
+      status: "ACTIVE",
+      ownerId: "u_owner_account",
+      ownerName: "Owner Legacy",
+      members: [legacyOwnerMember],
+      expenses: [],
+      payments: [],
+      activities: [],
+      createdAt: new Date().toISOString(),
+    };
+
+    const perms = getTripPermissions(legacyTrip, legacyOwnerMember, "row_legacy_123");
+    expect(perms.isAdmin).toBe(true);
+    expect(perms.canAddManualMember).toBe(true);
+    expect(perms.canInviteMember).toBe(true);
+  });
 });

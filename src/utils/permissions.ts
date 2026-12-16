@@ -125,7 +125,12 @@ export function getTripPermissions(
 
   let role: NormalizedRole = "viewer";
 
-  if (trip?.ownerId && (trip.ownerId === effectiveUserId || trip.ownerId === currentMemberOrUser?.id)) {
+  // Owner identity may arrive as the account user id (explicit/userId) or as
+  // the member-row id (.id) depending on the caller (e.g. PeopleView passes
+  // the member row). Match against all of them, otherwise a trip owner whose
+  // row id differs from their account id is misclassified as participant.
+  const ownerCandidateIds = [effectiveUserId, currentMemberOrUser?.id, currentMemberOrUser?.userId];
+  if (trip?.ownerId && ownerCandidateIds.some((id) => Boolean(id) && id === trip.ownerId)) {
     role = "admin";
   } else if (currentMemberOrUser?.role) {
     role = normalizeRole(currentMemberOrUser.role);

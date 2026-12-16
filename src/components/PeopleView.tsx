@@ -89,7 +89,9 @@ export function PeopleView({
                       )}
                     </div>
                     <div className="text-xs text-[var(--c-inkSoft)] truncate mt-0.5">
-                      {getRoleDisplayName(m.role)}
+                      {trip.ownerId && (m.id === trip.ownerId || m.userId === trip.ownerId)
+                        ? "Admin"
+                        : getRoleDisplayName(m.role)}
                       {m.phone ? ` · ${m.phone}` : ""}
                     </div>
                   </div>
