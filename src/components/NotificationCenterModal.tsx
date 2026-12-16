@@ -8,7 +8,6 @@ import {
   X,
   Smartphone,
   Sliders,
-  Sparkles,
   Receipt,
   CheckCircle2,
   UserPlus,
@@ -42,7 +41,6 @@ export function NotificationCenterModal({
     deleteNotification,
     pushPermission,
     requestPushPermission,
-    sendTestNotification,
     isPushSupported,
   } = useNotifications();
 
@@ -502,26 +500,13 @@ export function NotificationCenterModal({
                     You're all caught up!
                   </h3>
                   <p
-                    className="text-xs max-w-xs mb-4"
+                    className="text-xs max-w-xs"
                     style={{ color: "var(--c-inkSoft, #94A3B8)" }}
                   >
                     {filterType === "unread"
                       ? "No unread notifications right now."
-                      : "New activity across your trips will show up here in real time."}
+                      : "Expenses, settlements and member activity from your trips will appear here."}
                   </p>
-                  <button
-                    type="button"
-                    onClick={sendTestNotification}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border text-xs font-semibold shadow-xs transition-colors cursor-pointer hover:opacity-90"
-                    style={{
-                      backgroundColor: "var(--c-paperDark, #1E293B)",
-                      borderColor: "var(--c-line, #334155)",
-                      color: "var(--c-ink, #F8FAFC)",
-                    }}
-                  >
-                    <Sparkles size={13} className="text-amber-500" />
-                    <span>Send Test Notification</span>
-                  </button>
                 </div>
               ) : (
                 <div className="space-y-2.5">
@@ -679,7 +664,7 @@ export function NotificationCenterModal({
                         className="text-[11px]"
                         style={{ color: "var(--c-inkSoft, #94A3B8)" }}
                       >
-                        Device alerts when tab is in background
+                        Alerts on this device while the app is open
                       </p>
                     </div>
                   </div>
@@ -747,18 +732,12 @@ export function NotificationCenterModal({
                       Allow Push
                     </button>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={sendTestNotification}
-                      className="px-2.5 py-1 border rounded-md text-[11px] font-semibold transition-colors cursor-pointer hover:opacity-80"
-                      style={{
-                        backgroundColor: "var(--c-paperDark, #1E293B)",
-                        borderColor: "var(--c-line, #334155)",
-                        color: "var(--c-ink, #F8FAFC)",
-                      }}
+                    <span
+                      className="text-[11px] font-semibold shrink-0"
+                      style={{ color: "var(--c-teal, #0F6B65)" }}
                     >
-                      Send Test
-                    </button>
+                      Enabled
+                    </span>
                   )}
                 </div>
               </div>

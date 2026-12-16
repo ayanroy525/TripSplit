@@ -52,7 +52,6 @@ interface NotificationContextType {
   deleteNotification: (id: string) => void;
   dismissToast: (id: string) => void;
   updatePreferences: (patch: Partial<NotificationPreferences>) => void;
-  sendTestNotification: () => void;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
@@ -385,28 +384,6 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     setPreferences((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  // Send a quick test notification to demonstrate push and sound
-  const sendTestNotification = useCallback(async () => {
-    // If browser push permission not requested yet, prompt
-    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
-      await requestPushPermission();
-    }
-
-    const actorName = userName || "TripSplit";
-    notify({
-      tripId: "demo",
-      tripTitle: "TripSplit",
-      type: "system",
-      title: "Test notification",
-      body: `${actorName}, this is a test alert. You're all set!`,
-      actorName,
-      actorAvatarColor: auth?.currentUser?.avatarColor || "#0F6B65",
-      targetTab: "expenses",
-      skipInbox: true,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notify, requestPushPermission, userName]);
-
   return (
     <NotificationContext.Provider
       value={{
@@ -424,7 +401,6 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         deleteNotification,
         dismissToast,
         updatePreferences,
-        sendTestNotification,
       }}
     >
       {children}
