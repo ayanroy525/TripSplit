@@ -115,9 +115,10 @@ export function CreateTripForm({
     }
 
     const creatorId = authUser?.id || uid("m");
+    const creatorMemberId = uid("m");
     const membersList: Member[] = [
       {
-        id: creatorId,
+        id: creatorMemberId,
         userId: creatorId,
         name: creatorName.trim(),
         role: "owner",

@@ -181,6 +181,16 @@ export async function deletePaymentFromDatabase(tripId: string, paymentId: strin
   }
 }
 
+async function readApiError(res: any, fallback: string): Promise<string> {
+  try {
+    const data = await res.json();
+    if (data && typeof data.error === "string" && data.error.trim()) {
+      return data.error.trim();
+    }
+  } catch {}
+  return fallback;
+}
+
 export async function addMemberToDatabase(tripId: string, member: Member): Promise<Member> {
   if (!tripId || !member) return member;
 
@@ -189,47 +199,56 @@ export async function addMemberToDatabase(tripId: string, member: Member): Promi
     userId: member.userId || member.id,
   };
 
+  let res: any;
   try {
-    const res = await fetch(getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/trip_members`), {
+    res = await fetch(getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/trip_members`), {
       method: "POST",
       credentials: "include",
       headers: getAuthHeaders(true),
       body: JSON.stringify(fallbackMember),
     });
-
-    if (handleApiUnauthorized(res)) {
-      return fallbackMember;
-    }
-
-    if (res.ok) {
-      const data = (await res.json()) as { member?: Member & { user_id?: string } };
-      notifyTripMutated(tripId);
-      if (data?.member) {
-        return {
-          ...fallbackMember,
-          ...data.member,
-          userId: data.member.userId || data.member.user_id || fallbackMember.userId,
-        };
-      }
-      return fallbackMember;
-    }
-
-    if (res.status >= 500) {
-      enqueueMutation("SAVE_MEMBER", tripId, fallbackMember);
-    }
   } catch (err) {
     console.warn("Network error adding member, queueing offline mutation:", err);
     enqueueMutation("SAVE_MEMBER", tripId, fallbackMember);
+    throw new Error("Network error while adding member. Please check your connection and try again.");
   }
 
+  if (handleApiUnauthorized(res)) {
+    const message = await readApiError(res, "Your session has expired. Please log in again.");
+    throw new Error(message);
+  }
+
+  if (!res.ok) {
+    const message = await readApiError(res, `Failed to add member (HTTP ${res.status}).`);
+    if (res.status >= 500) {
+      enqueueMutation("SAVE_MEMBER", tripId, fallbackMember);
+    }
+    throw new Error(message);
+  }
+
+  let data: { member?: Member & { user_id?: string } } = {};
+  try {
+    data = (await res.json()) as { member?: Member & { user_id?: string } };
+  } catch {}
+  notifyTripMutated(tripId);
+  if (data?.member) {
+    const savedMember: Member = {
+      ...fallbackMember,
+      ...data.member,
+      id: data.member.id || fallbackMember.id,
+      userId: data.member.userId || data.member.user_id || fallbackMember.userId,
+    };
+    return savedMember;
+  }
   return fallbackMember;
 }
 
-export async function updateMemberInDatabase(tripId: string, member: Member): Promise<void> {
-  if (!tripId || !member) return;
+export async function updateMemberInDatabase(tripId: string, member: Member): Promise<Member> {
+  if (!tripId || !member) return member;
 
+  let res: any;
   try {
-    const res = await fetch(
+    res = await fetch(
       getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/trip_members/${encodeURIComponent(member.id)}`),
       {
         method: "PUT",
@@ -238,30 +257,47 @@ export async function updateMemberInDatabase(tripId: string, member: Member): Pr
         body: JSON.stringify(member),
       }
     );
-
-    if (handleApiUnauthorized(res)) {
-      return;
-    }
-
-    if (!res.ok) {
-      if (res.status >= 500) {
-        enqueueMutation("SAVE_MEMBER", tripId, member);
-      }
-      return;
-    }
-
-    notifyTripMutated(tripId);
   } catch (err) {
     console.warn("Network error updating member, queueing offline mutation:", err);
     enqueueMutation("SAVE_MEMBER", tripId, member);
+    throw new Error("Network error while updating member. Please check your connection and try again.");
   }
+
+  if (handleApiUnauthorized(res)) {
+    const message = await readApiError(res, "Your session has expired. Please log in again.");
+    throw new Error(message);
+  }
+
+  if (!res.ok) {
+    const message = await readApiError(res, `Failed to update member (HTTP ${res.status}).`);
+    if (res.status >= 500) {
+      enqueueMutation("SAVE_MEMBER", tripId, member);
+    }
+    throw new Error(message);
+  }
+
+  let data: { member?: Member & { user_id?: string } } = {};
+  try {
+    data = (await res.json()) as { member?: Member & { user_id?: string } };
+  } catch {}
+  notifyTripMutated(tripId);
+  if (data?.member) {
+    return {
+      ...member,
+      ...data.member,
+      id: data.member.id || member.id,
+      userId: data.member.userId || data.member.user_id || member.userId || member.id,
+    };
+  }
+  return member;
 }
 
 export async function deleteMemberFromDatabase(tripId: string, memberId: string): Promise<void> {
   if (!tripId || !memberId) return;
 
+  let res: any;
   try {
-    const res = await fetch(
+    res = await fetch(
       getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/trip_members/${encodeURIComponent(memberId)}`),
       {
         method: "DELETE",
@@ -270,23 +306,26 @@ export async function deleteMemberFromDatabase(tripId: string, memberId: string)
         body: JSON.stringify({ memberId }),
       }
     );
-
-    if (handleApiUnauthorized(res)) {
-      return;
-    }
-
-    if (!res.ok) {
-      if (res.status >= 500) {
-        enqueueMutation("DELETE_MEMBER", tripId, { memberId });
-      }
-      return;
-    }
-
-    notifyTripMutated(tripId);
   } catch (err) {
     console.warn("Network error deleting member, queueing offline mutation:", err);
     enqueueMutation("DELETE_MEMBER", tripId, { memberId });
+    throw new Error("Network error while removing member. Please check your connection and try again.");
   }
+
+  if (handleApiUnauthorized(res)) {
+    const message = await readApiError(res, "Your session has expired. Please log in again.");
+    throw new Error(message);
+  }
+
+  if (!res.ok) {
+    const message = await readApiError(res, `Failed to remove member (HTTP ${res.status}).`);
+    if (res.status >= 500) {
+      enqueueMutation("DELETE_MEMBER", tripId, { memberId });
+    }
+    throw new Error(message);
+  }
+
+  notifyTripMutated(tripId);
 }
 
 export async function addActivityToDatabase(tripId: string, activity: Activity): Promise<void> {

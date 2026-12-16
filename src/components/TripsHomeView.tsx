@@ -50,9 +50,10 @@ export function TripsHomeView({
 
       const creatorId = authUser.id || uid("m");
       const creatorName = authUser.name?.trim() || "Traveler";
+      const creatorMemberId = uid("m");
 
       const creatorMember: Member = {
-        id: creatorId,
+        id: creatorMemberId,
         userId: creatorId,
         name: creatorName,
         email: authUser.email,

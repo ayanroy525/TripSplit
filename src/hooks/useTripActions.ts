@@ -351,7 +351,7 @@ export function useTripActions({
 
   // 3. MEMBER HANDLERS
   const handleSaveMember = async (member: Member) => {
-    if (!trip) return;
+    if (!trip) return false;
     const perms = getTripPermissions(trip, currentUser, authUser?.id);
     const isEdit = trip.members.some((m) => m.id === member.id);
 
@@ -369,19 +369,44 @@ export function useTripActions({
     }
 
     try {
-
       let savedMember = member;
       if (isEdit) {
-        await updateMemberInDatabase(trip.id, member);
+        savedMember = await updateMemberInDatabase(trip.id, member);
       } else {
         savedMember = await addMemberToDatabase(trip.id, member);
       }
 
-      const updatedMembers = isEdit
-        ? trip.members.map((m) => (m.id === member.id ? member : m))
-        : [...trip.members, savedMember || member];
+      let updatedMembers: Member[];
+      if (isEdit) {
+        // Server may resolve a stale/colliding member id to the existing row id.
+        const baseMembers =
+          savedMember.id && savedMember.id !== member.id
+            ? trip.members.filter((m) => m.id !== savedMember.id)
+            : trip.members;
+        updatedMembers = baseMembers.map((m) =>
+          m.id === member.id ? { ...m, ...savedMember } : m
+        );
+      } else {
+        const alreadyPresent = trip.members.some((m) => m.id === savedMember.id);
+        updatedMembers = alreadyPresent
+          ? trip.members.map((m) => (m.id === savedMember.id ? savedMember : m))
+          : [...trip.members, savedMember];
+      }
 
-      const updatedTripObj = { ...trip, members: updatedMembers };
+      const nextLinkedUserIds = Array.from(
+        new Set(
+          [
+            ...(trip.memberUserIds || []),
+            savedMember.userId,
+          ].filter(Boolean) as string[]
+        )
+      );
+
+      const updatedTripObj = {
+        ...trip,
+        members: updatedMembers,
+        memberUserIds: nextLinkedUserIds,
+      };
       updateActiveTrip(updatedTripObj);
       return true;
     } catch (err: any) {

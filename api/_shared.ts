@@ -1897,6 +1897,87 @@ export function getFullTripsForUser(userId: string) {
   }));
 }
 
+export function generateTripMemberId(): string {
+  return `m_${crypto.randomUUID()}`;
+}
+
+/**
+ * trip_members.id is a global PRIMARY KEY, but several flows historically used
+ * the account's userId as the member row id. That makes a second trip (or an
+ * invite join for an existing user) collide with the first trip's row and the
+ * conditional ON CONFLICT upsert silently skips the insert. Resolve a row id
+ * that is safe for this trip before writing:
+ *  - reuse the supplied id when it is free or already belongs to this trip;
+ *  - reuse this trip's existing row for the same user (stale client id);
+ *  - otherwise mint a new member row id and keep user_id as the link.
+ */
+export async function resolveTripMemberRowId(
+  dbPool: any,
+  tripId: string,
+  desiredId: string,
+  userId?: string | null
+): Promise<string> {
+  const cleanDesiredId = String(desiredId || "").trim();
+  if (!cleanDesiredId) return generateTripMemberId();
+
+  // 1. Already a row with this id in the target trip: reuse/update it.
+  const exactRes = await dbPool.query(
+    "SELECT id FROM public.trip_members WHERE id = $1 AND trip_id = $2 LIMIT 1;",
+    [cleanDesiredId, tripId]
+  );
+  if (exactRes?.rows?.[0]?.id) return String(exactRes.rows[0].id);
+
+  // 2. This user already has a row in the target trip: reuse that row id.
+  const cleanUserId = String(userId || "").trim();
+  if (cleanUserId) {
+    const sameUserRes = await dbPool.query(
+      "SELECT id FROM public.trip_members WHERE trip_id = $1 AND user_id = $2 LIMIT 1;",
+      [tripId, cleanUserId]
+    );
+    if (sameUserRes?.rows?.[0]?.id) return String(sameUserRes.rows[0].id);
+  }
+
+  // 3. The desired id belongs to a different trip: mint a unique row id.
+  const collisionRes = await dbPool.query(
+    "SELECT id FROM public.trip_members WHERE id = $1 AND trip_id <> $2 LIMIT 1;",
+    [cleanDesiredId, tripId]
+  );
+  if (collisionRes?.rows?.length) return generateTripMemberId();
+
+  return cleanDesiredId;
+}
+
+export function resolveLocalTripMemberRow(
+  store: ServerStoreSchema,
+  tripId: string,
+  desiredId: string,
+  userId?: string | null
+): { index: number; id: string } {
+  const cleanDesiredId = String(desiredId || "").trim() || generateTripMemberId();
+  const exactIdx = store.trip_members.findIndex(
+    (m) => m.trip_id === tripId && m.id === cleanDesiredId
+  );
+  if (exactIdx >= 0) return { index: exactIdx, id: cleanDesiredId };
+
+  const cleanUserId = String(userId || "").trim();
+  if (cleanUserId) {
+    const sameUserIdx = store.trip_members.findIndex(
+      (m) => m.trip_id === tripId && m.user_id === cleanUserId
+    );
+    if (sameUserIdx >= 0) {
+      return { index: sameUserIdx, id: String(store.trip_members[sameUserIdx].id) };
+    }
+  }
+
+  const takenInOtherTrip = store.trip_members.some(
+    (m) => m.trip_id !== tripId && m.id === cleanDesiredId
+  );
+  if (takenInOtherTrip) {
+    return { index: -1, id: generateTripMemberId() };
+  }
+  return { index: -1, id: cleanDesiredId };
+}
+
 export async function linkUserToTripMembersInDb(
   dbPool: any,
   userId: string,

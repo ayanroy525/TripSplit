@@ -11,9 +11,9 @@ interface MemberManagementModalProps {
   currentUserId: string;
   balances: Record<string, { paid: number; share: number }>;
   ownerId?: string;
-  onAddMember: (newMember: Member) => void;
-  onUpdateMember: (member: Member) => void;
-  onRemoveMember: (memberId: string) => void;
+  onAddMember: (newMember: Member) => Promise<boolean | void> | boolean | void;
+  onUpdateMember: (member: Member) => Promise<boolean | void> | boolean | void;
+  onRemoveMember: (memberId: string) => Promise<boolean | void> | boolean | void;
   onOpenInvite?: () => void;
   onClose: () => void;
 }
@@ -37,6 +37,7 @@ export function MemberManagementModal({
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [editPhone, setEditPhone] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const currentUser = members.find((m) => m.id === currentUserId || m.userId === currentUserId);
   const isTripOwner = Boolean(ownerId && (currentUserId === ownerId || currentUser?.id === ownerId || currentUser?.userId === ownerId));
@@ -45,7 +46,8 @@ export function MemberManagementModal({
   const isParticipant = currentUserRole === "participant";
   const isViewer = currentUserRole === "viewer";
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
+    if (isSubmitting) return;
     setErrorMsg("");
     if (!name.trim()) {
       setErrorMsg("Member name is required.");
@@ -55,9 +57,12 @@ export function MemberManagementModal({
     // Participants can only invite/add Participants by default
     const finalRole: Role = isAdmin ? role : "participant";
 
+    // Keep id and userId identical for locally-created (unregistered) members.
+    // A separate userId made the server skip verified phone/email smart-linking.
+    const newMemberId = uid("m");
     const newM: Member = {
-      id: uid("m"),
-      userId: uid("m"),
+      id: newMemberId,
+      userId: newMemberId,
       name: name.trim(),
       role: finalRole,
       avatarColor: color,
@@ -66,11 +71,22 @@ export function MemberManagementModal({
       status: "active",
     };
 
-    onAddMember(newM);
-    setName("");
-    setPhone("");
-    setRole("participant");
-    setShowAddForm(false);
+    setIsSubmitting(true);
+    try {
+      const ok = await onAddMember(newM);
+      if (ok === false) {
+        setErrorMsg("Failed to add member. Please try again.");
+        return;
+      }
+      setName("");
+      setPhone("");
+      setRole("participant");
+      setShowAddForm(false);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Failed to add member. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const startEdit = (m: Member) => {
@@ -78,25 +94,65 @@ export function MemberManagementModal({
     setEditPhone(m.phone || "");
   };
 
-  const saveEdit = (m: Member) => {
-    onUpdateMember({
-      ...m,
-      phone: editPhone.trim() || undefined,
-    });
-    setEditingMemberId(null);
+  const saveEdit = async (m: Member) => {
+    if (isSubmitting) return;
+    setErrorMsg("");
+    setIsSubmitting(true);
+    try {
+      const ok = await onUpdateMember({
+        ...m,
+        phone: editPhone.trim() || undefined,
+      });
+      if (ok === false) {
+        setErrorMsg("Failed to update member. Please try again.");
+        return;
+      }
+      setEditingMemberId(null);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Failed to update member. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleRoleChange = (m: Member, newRole: Role) => {
-    if (!isAdmin) return;
+  const handleRoleChange = async (m: Member, newRole: Role) => {
+    if (!isAdmin || isSubmitting) return;
     // Cannot demote the trip owner
     if (ownerId && (m.id === ownerId || m.userId === ownerId)) {
       setErrorMsg("The original trip owner cannot be demoted.");
       return;
     }
-    onUpdateMember({
-      ...m,
-      role: newRole,
-    });
+    setErrorMsg("");
+    setIsSubmitting(true);
+    try {
+      const ok = await onUpdateMember({
+        ...m,
+        role: newRole,
+      });
+      if (ok === false) {
+        setErrorMsg("Failed to update member role. Please try again.");
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Failed to update member role. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRemove = async (m: Member) => {
+    if (!isAdmin || isSubmitting) return;
+    setErrorMsg("");
+    setIsSubmitting(true);
+    try {
+      const ok = await onRemoveMember(m.id);
+      if (ok === false) {
+        setErrorMsg("Failed to remove member. Please try again.");
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Failed to remove member. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -152,6 +208,7 @@ export function MemberManagementModal({
                       <select
                         value={memberNormRole}
                         onChange={(e) => handleRoleChange(m, e.target.value as Role)}
+                        disabled={isSubmitting}
                         className="text-xs font-semibold px-2 py-1 bg-[var(--c-paperDark)] border border-[var(--c-line)] rounded-lg text-[var(--c-ink)] focus:outline-none focus:border-[var(--c-teal)] cursor-pointer"
                         title="Change Member Role"
                       >
@@ -165,8 +222,9 @@ export function MemberManagementModal({
                     {isAdmin && !isMe && !isOwner && (
                       <button
                         type="button"
-                        onClick={() => onRemoveMember(m.id)}
-                        className="p-1.5 text-[var(--c-inkSoft)] hover:text-[var(--c-rust)] hover:bg-[var(--c-rustSoft)] rounded-lg transition-colors cursor-pointer"
+                        disabled={isSubmitting}
+                        onClick={() => handleRemove(m)}
+                        className="p-1.5 text-[var(--c-inkSoft)] hover:text-[var(--c-rust)] hover:bg-[var(--c-rustSoft)] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                         title="Remove member from trip"
                       >
                         <Trash2 size={15} />
@@ -260,16 +318,18 @@ export function MemberManagementModal({
                   <button
                     type="button"
                     onClick={() => setShowAddForm(false)}
-                    className="px-3.5 py-1.5 text-xs font-semibold text-[var(--c-inkSoft)] hover:bg-[var(--c-line)] rounded-lg cursor-pointer"
+                    disabled={isSubmitting}
+                    className="px-3.5 py-1.5 text-xs font-semibold text-[var(--c-inkSoft)] hover:bg-[var(--c-line)] rounded-lg cursor-pointer disabled:opacity-50"
                   >
                     Cancel
                   </button>
                   <button
                     type="button"
                     onClick={handleCreate}
-                    className="px-4 py-1.5 text-xs font-semibold text-[var(--c-teal-contrast-text)] bg-[var(--c-teal)] hover:bg-[var(--c-tealDark)] rounded-lg cursor-pointer shadow-xs"
+                    disabled={isSubmitting}
+                    className="px-4 py-1.5 text-xs font-semibold text-[var(--c-teal-contrast-text)] bg-[var(--c-teal)] hover:bg-[var(--c-tealDark)] rounded-lg cursor-pointer shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    Add to Trip
+                    {isSubmitting ? "Adding..." : "Add to Trip"}
                   </button>
                 </div>
               </div>

@@ -208,8 +208,11 @@ BEGIN
       WHERE id = v_existing_member.id;
       v_member_id := v_existing_member.id;
     ELSE
-      -- Insert brand new member row with participant role
-      v_member_id := v_user_id;
+      -- Insert brand new member row with participant role.
+      -- Never use v_user_id as trip_members.id: id is a global PRIMARY KEY, so a
+      -- user who already belongs to another trip would collide and either fail
+      -- or steal their existing row from the other trip.
+      v_member_id := 'm_' || gen_random_uuid()::text;
       INSERT INTO public.trip_members (
         id,
         trip_id,
@@ -232,14 +235,7 @@ BEGIN
         v_user_email,
         NOW(),
         'active'
-      )
-      ON CONFLICT (id) DO UPDATE SET
-        trip_id = v_trip.id,
-        user_id = v_user_id,
-        name = EXCLUDED.name,
-        avatar_color = EXCLUDED.avatar_color,
-        phone = COALESCE(EXCLUDED.phone, trip_members.phone),
-        email = COALESCE(EXCLUDED.email, trip_members.email);
+      );
     END IF;
 
     -- 5. Atomically update trips.member_user_ids array

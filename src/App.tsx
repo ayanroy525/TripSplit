@@ -613,7 +613,11 @@ export default function App() {
             currentUserName={currentUser.name}
             currentUser={currentUser}
             onUpdateTrip={updateActiveTrip}
-            onOpenSelfRegister={() => setIsInviteModalOpen(false)}
+            onOpenSelfRegister={() => {
+              setIsInviteModalOpen(false);
+              if (trip.inviteCode) setInitialJoinCode(trip.inviteCode);
+              setIsJoinTripModalOpen(true);
+            }}
             onClose={() => setIsInviteModalOpen(false)}
           />
         )}
@@ -630,6 +634,7 @@ export default function App() {
                 setIsMembersModalOpen(false);
                 setEditingMember(null);
               }
+              return success;
             }}
             onUpdateMember={async (m) => {
               const success = await handleSaveMember(m);
@@ -637,6 +642,7 @@ export default function App() {
                 setIsMembersModalOpen(false);
                 setEditingMember(null);
               }
+              return success;
             }}
             onRemoveMember={async (mId) => {
               const success = await handleDeleteMember(mId);
@@ -644,6 +650,7 @@ export default function App() {
                 setIsMembersModalOpen(false);
                 setEditingMember(null);
               }
+              return success;
             }}
             onOpenInvite={() => {
               setIsMembersModalOpen(false);

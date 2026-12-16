@@ -17,6 +17,9 @@ import {
   normalizeInviteCode,
   normalizePhoneLast10,
   linkUserToTripMembersInDb,
+  generateTripMemberId,
+  resolveTripMemberRowId,
+  resolveLocalTripMemberRow,
   checkRateLimit,
   sendRateLimitExceeded,
   getClientIp,
@@ -748,18 +751,15 @@ export default async function handler(req: any, res: any) {
               [userId, userName, userAvatar, userPhone || null, userEmail || null, ph.id, trip.id]
             );
           } else {
+            // Never use userId as the global trip_members primary key: a user who
+            // already owns/joined another trip already has a row with id = userId,
+            // which made this conditional upsert silently skip the insert.
+            const memberRowId = generateTripMemberId();
             await client.query(
               `INSERT INTO public.trip_members (
                 id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
-              ) VALUES ($1, $2, $3, $4, 'participant', $5, $6, $7, NOW(), 'active')
-              ON CONFLICT (id) DO UPDATE SET
-                user_id = EXCLUDED.user_id,
-                name = EXCLUDED.name,
-                avatar_color = EXCLUDED.avatar_color,
-                phone = COALESCE(EXCLUDED.phone, trip_members.phone),
-                email = COALESCE(EXCLUDED.email, trip_members.email)
-              WHERE public.trip_members.trip_id = EXCLUDED.trip_id;`,
-              [userId, trip.id, userId, userName, userAvatar, userPhone || null, userEmail || null]
+              ) VALUES ($1, $2, $3, $4, 'participant', $5, $6, $7, NOW(), 'active');`,
+              [memberRowId, trip.id, userId, userName, userAvatar, userPhone || null, userEmail || null]
             );
           }
 
@@ -904,7 +904,7 @@ export default async function handler(req: any, res: any) {
         placeholder.status = "active";
       } else {
         store.trip_members.push({
-          id: userId,
+          id: generateTripMemberId(),
           trip_id: trip.id,
           user_id: userId,
           name: userName,
@@ -1209,7 +1209,15 @@ export default async function handler(req: any, res: any) {
         if (canManageTripRoles && Array.isArray(trip.members)) {
           for (const member of trip.members) {
             if (!member) continue;
-            const memId = member.id || member.userId || member.user_id || `m_${crypto.randomUUID()}`;
+            const desiredMemId =
+              member.id || member.userId || member.user_id || generateTripMemberId();
+            const memberUserId = member.userId || member.user_id || desiredMemId;
+            const memId = await resolveTripMemberRowId(
+              dbPool,
+              targetTripId,
+              desiredMemId,
+              memberUserId
+            );
             await dbPool.query(
               `INSERT INTO public.trip_members (
                 id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
@@ -1225,7 +1233,7 @@ export default async function handler(req: any, res: any) {
               [
                 memId,
                 targetTripId,
-                member.userId || member.user_id || memId,
+                memberUserId,
                 member.name || "Member",
                 member.role || "participant",
                 member.avatarColor || member.avatar_color || "#0F6B65",
@@ -1266,7 +1274,8 @@ export default async function handler(req: any, res: any) {
         }
 
         return sendJson(res, 200, { success: true, tripId: targetTripId });
-      } catch {
+      } catch (err) {
+        console.error("Error upserting trip:", err);
         return sendJson(res, 503, { success: false, error: "Database unavailable" });
       }
     }
@@ -1307,12 +1316,20 @@ export default async function handler(req: any, res: any) {
     if (canManageTripRoles && Array.isArray(trip.members)) {
       for (const member of trip.members) {
         if (!member) continue;
-        const memId = member.id || member.userId || member.user_id || `m_${crypto.randomUUID()}`;
-        const mIdx = store.trip_members.findIndex((m: any) => m.id === memId && m.trip_id === targetTripId);
+        const desiredMemId =
+          member.id || member.userId || member.user_id || generateTripMemberId();
+        const memberUserId = member.userId || member.user_id || desiredMemId;
+        const resolved = resolveLocalTripMemberRow(
+          store,
+          targetTripId,
+          desiredMemId,
+          memberUserId
+        );
+        const memId = resolved.id;
         const rec = {
           id: memId,
           trip_id: targetTripId,
-          user_id: member.userId || member.user_id || memId,
+          user_id: memberUserId,
           name: member.name || "Member",
           role: member.role || "participant",
           avatar_color: member.avatarColor || member.avatar_color || "#0F6B65",
@@ -1321,7 +1338,7 @@ export default async function handler(req: any, res: any) {
           status: member.status || "active",
           joined_at: new Date().toISOString(),
         };
-        if (mIdx >= 0) store.trip_members[mIdx] = { ...store.trip_members[mIdx], ...rec };
+        if (resolved.index >= 0) store.trip_members[resolved.index] = { ...store.trip_members[resolved.index], ...rec };
         else store.trip_members.push(rec);
       }
     }
@@ -1547,8 +1564,8 @@ export default async function handler(req: any, res: any) {
     if (resourceParam === "trip_members" || resourceParam === "members") {
       if (req.method === "POST" || req.method === "PUT") {
         const member = body?.member || body || {};
-        const memId = String(itemIdParam || member.id || member.userId || `m_${crypto.randomUUID()}`).trim();
-        if (!safeIdSchema.safeParse(memId).success) {
+        const desiredMemId = String(itemIdParam || member.id || member.userId || generateTripMemberId()).trim();
+        if (!safeIdSchema.safeParse(desiredMemId).success) {
           return sendJson(res, 400, { success: false, error: "Valid member id is required" });
         }
         const memErr = validateMemberPayload(member);
@@ -1570,7 +1587,7 @@ export default async function handler(req: any, res: any) {
           });
         }
 
-        let resolvedUserId = member.userId || member.user_id || memId;
+        let resolvedUserId = String(member.userId || member.user_id || desiredMemId).trim();
         let resolvedName = member.name || "Member";
         const memberPhone = String(member.phone || "").trim();
         const memberEmail = String(member.email || "").trim();
@@ -1579,9 +1596,18 @@ export default async function handler(req: any, res: any) {
           try {
             const existingRes = await dbPool.query(
               "SELECT id, user_id, role FROM public.trip_members WHERE id = $1 AND trip_id = $2 LIMIT 1;",
-              [memId, tripId]
+              [desiredMemId, tripId]
             );
-            const existingMember = existingRes.rows[0] || null;
+            let existingMember = existingRes.rows[0] || null;
+
+            if (!isTripAdmin && !existingMember) {
+              // A non-admin may be updating their own row using a stale/colliding id.
+              const ownRes = await dbPool.query(
+                "SELECT id, user_id, role FROM public.trip_members WHERE trip_id = $1 AND user_id = $2 LIMIT 1;",
+                [tripId, userId]
+              );
+              existingMember = ownRes.rows[0] || null;
+            }
 
             if (!isTripAdmin) {
               if (existingMember) {
@@ -1593,7 +1619,7 @@ export default async function handler(req: any, res: any) {
                     scope: "update-other-member",
                     userId,
                     tripId,
-                    memberId: memId,
+                    memberId: desiredMemId,
                     ip: clientIp,
                   });
                   return sendJson(res, 403, {
@@ -1605,12 +1631,12 @@ export default async function handler(req: any, res: any) {
                 resolvedUserId = String(existingMember.user_id || existingMember.id || userId);
               } else {
                 // Non-admins may only create their own membership record.
-                if (resolvedUserId !== userId && memId !== userId) {
+                if (resolvedUserId !== userId && desiredMemId !== userId) {
                   logSecurityEvent("PERMISSION_DENIED", {
                     scope: "create-other-member",
                     userId,
                     tripId,
-                    memberId: memId,
+                    memberId: desiredMemId,
                     ip: clientIp,
                   });
                   return sendJson(res, 403, {
@@ -1622,7 +1648,10 @@ export default async function handler(req: any, res: any) {
               }
             }
 
-            if ((memberPhone || memberEmail) && (!member.userId || member.userId === member.id)) {
+            if (
+              (memberPhone || memberEmail) &&
+              (!member.userId || member.userId === member.id || !existingMember)
+            ) {
               try {
                 const usersRes = await dbPool.query(
                   "SELECT id, name, email, phone, COALESCE(email_verified, false) AS email_verified, COALESCE(phone_verified, false) AS phone_verified FROM public.users;"
@@ -1658,14 +1687,31 @@ export default async function handler(req: any, res: any) {
             if (!isTripAdmin && existingMember) {
               resolvedUserId = String(existingMember.user_id || existingMember.id || userId);
             }
+            if (
+              isTripAdmin &&
+              !member.userId &&
+              !member.user_id &&
+              existingMember?.user_id
+            ) {
+              // Admin edits that omit userId must not wipe an existing account link.
+              resolvedUserId = String(existingMember.user_id);
+            }
 
             const safeRole =
               !isTripAdmin
                 ? (existingMember?.role || "participant")
                 : (member.role || "participant");
 
-            await dbPool.query(
-              `INSERT INTO public.trip_members (
+            // trip_members.id is a global PRIMARY KEY. Resolve a row id that is
+            // safe for this trip so a colliding id never turns the upsert into a
+            // silent no-op (which left newly added/joined members invisible).
+            let persistedMemId = await resolveTripMemberRowId(
+              dbPool,
+              tripId,
+              desiredMemId,
+              resolvedUserId
+            );
+            const upsertMemberSql = `INSERT INTO public.trip_members (
                 id, trip_id, user_id, name, role, avatar_color, phone, email, joined_at, status
               ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)
               ON CONFLICT (id) DO UPDATE SET
@@ -1676,22 +1722,32 @@ export default async function handler(req: any, res: any) {
                 phone = EXCLUDED.phone,
                 email = EXCLUDED.email,
                 status = EXCLUDED.status
-              WHERE public.trip_members.trip_id = EXCLUDED.trip_id;`,
-              [
-                memId,
-                tripId,
-                resolvedUserId,
-                resolvedName,
-                safeRole,
-                member.avatarColor || member.avatar_color || "#0F6B65",
-                memberPhone,
-                memberEmail,
-                member.status || "active",
-                isTripAdmin,
-              ]
-            );
+              WHERE public.trip_members.trip_id = EXCLUDED.trip_id;`;
+            const upsertParams = [
+              persistedMemId,
+              tripId,
+              resolvedUserId,
+              resolvedName,
+              safeRole,
+              member.avatarColor || member.avatar_color || "#0F6B65",
+              memberPhone,
+              memberEmail,
+              member.status || "active",
+              isTripAdmin,
+            ];
+            let memberWriteRes = await dbPool.query(upsertMemberSql, upsertParams);
+            if (memberWriteRes && memberWriteRes.rowCount === 0) {
+              // Lost a race with another trip taking the desired id: retry once
+              // with a freshly minted global member id.
+              persistedMemId = generateTripMemberId();
+              upsertParams[0] = persistedMemId;
+              memberWriteRes = await dbPool.query(upsertMemberSql, upsertParams);
+              if (memberWriteRes && memberWriteRes.rowCount === 0) {
+                throw new Error("Failed to persist member row after id collision retry");
+              }
+            }
 
-            if (resolvedUserId && resolvedUserId !== memId) {
+            if (resolvedUserId && resolvedUserId !== persistedMemId) {
               await dbPool.query(
                 `UPDATE public.trips
                  SET member_user_ids = CASE
@@ -1709,20 +1765,31 @@ export default async function handler(req: any, res: any) {
               success: true,
               member: {
                 ...member,
-                id: memId,
+                id: persistedMemId,
                 tripId,
                 userId: resolvedUserId,
                 name: resolvedName,
+                role: safeRole,
               },
             });
-          } catch {
+          } catch (err) {
+            console.error("Error saving trip member:", err);
             return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }
 
         const store = getLocalStore();
-        const idx = store.trip_members.findIndex((m: any) => m.id === memId && m.trip_id === tripId);
-        const existing = idx >= 0 ? store.trip_members[idx] : null;
+        let exactIdx = store.trip_members.findIndex((m: any) => m.id === desiredMemId && m.trip_id === tripId);
+        let existing = exactIdx >= 0 ? store.trip_members[exactIdx] : null;
+        if (!isTripAdmin && !existing) {
+          const ownIdx = store.trip_members.findIndex(
+            (m: any) => m.trip_id === tripId && m.user_id === userId
+          );
+          if (ownIdx >= 0) {
+            exactIdx = ownIdx;
+            existing = store.trip_members[ownIdx];
+          }
+        }
         if (!isTripAdmin) {
           if (existing) {
             const ownsRow = String(existing.user_id || "") === userId || String(existing.id || "") === userId;
@@ -1731,7 +1798,7 @@ export default async function handler(req: any, res: any) {
                 scope: "update-other-member-local",
                 userId,
                 tripId,
-                memberId: memId,
+                memberId: desiredMemId,
                 ip: clientIp,
               });
               return sendJson(res, 403, {
@@ -1741,7 +1808,7 @@ export default async function handler(req: any, res: any) {
             }
             resolvedUserId = String(existing.user_id || existing.id || userId);
           } else {
-            if (resolvedUserId !== userId && memId !== userId) {
+            if (resolvedUserId !== userId && desiredMemId !== userId) {
               return sendJson(res, 403, {
                 success: false,
                 error: "Access denied: Only trip admins can add other members.",
@@ -1750,27 +1817,88 @@ export default async function handler(req: any, res: any) {
             resolvedUserId = userId;
           }
         }
+        if (isTripAdmin && !member.userId && !member.user_id && existing?.user_id) {
+          resolvedUserId = String(existing.user_id);
+        }
+
+        if (
+          (memberPhone || memberEmail) &&
+          (!member.userId || member.userId === member.id || !existing)
+        ) {
+          const matchedLocalUser = store.users.find(
+            (u: any) =>
+              (u.email_verified && memberEmail && u.email && emailsMatch(memberEmail, u.email)) ||
+              (u.phone_verified && memberPhone && u.phone && phonesMatchExactLast10(memberPhone, u.phone))
+          );
+          if (matchedLocalUser && (isTripAdmin || matchedLocalUser.id === userId)) {
+            resolvedUserId = matchedLocalUser.id;
+            const currentName = resolvedName.trim();
+            if (
+              !currentName ||
+              currentName.toLowerCase() === "member" ||
+              currentName.toLowerCase() === "traveler" ||
+              currentName.toLowerCase() === "guest"
+            ) {
+              resolvedName = matchedLocalUser.name || resolvedName;
+            }
+          }
+        }
+
+        const resolvedRow = resolveLocalTripMemberRow(
+          store,
+          tripId,
+          desiredMemId,
+          resolvedUserId
+        );
+        const persistedMemId = resolvedRow.id;
+        const finalUserId = isTripAdmin
+          ? resolvedUserId
+          : String(existing?.user_id || resolvedUserId);
+        const finalRole = isTripAdmin
+          ? member.role || "participant"
+          : existing?.role || "participant";
         const savedRecord = {
           ...member,
-          id: memId,
+          id: persistedMemId,
           trip_id: tripId,
-          user_id: isTripAdmin ? resolvedUserId : (existing?.user_id || resolvedUserId),
-          userId: isTripAdmin ? resolvedUserId : (existing?.user_id || resolvedUserId),
+          user_id: finalUserId,
+          userId: finalUserId,
           name: resolvedName,
-          role: isTripAdmin ? member.role || "participant" : existing?.role || "participant",
+          role: finalRole,
         };
-        if (idx >= 0) store.trip_members[idx] = { ...store.trip_members[idx], ...savedRecord };
-        else store.trip_members.push(savedRecord);
+        if (resolvedRow.index >= 0) {
+          store.trip_members[resolvedRow.index] = {
+            ...store.trip_members[resolvedRow.index],
+            ...savedRecord,
+          };
+        } else {
+          store.trip_members.push(savedRecord);
+        }
+        if (finalUserId && finalUserId !== persistedMemId) {
+          const localTrip = store.trips.find((t: any) => t.id === tripId);
+          if (localTrip) {
+            const nextIds = Array.from(
+              new Set([
+                ...(Array.isArray(localTrip.memberUserIds) ? localTrip.memberUserIds : []),
+                ...(Array.isArray(localTrip.member_user_ids) ? localTrip.member_user_ids : []),
+                finalUserId,
+              ].filter(Boolean))
+            );
+            localTrip.memberUserIds = nextIds;
+            localTrip.member_user_ids = nextIds;
+          }
+        }
         saveLocalStore(store);
 
         return sendJson(res, 200, {
           success: true,
           member: {
             ...member,
-            id: memId,
+            id: persistedMemId,
             tripId,
-            userId: resolvedUserId,
+            userId: finalUserId,
             name: resolvedName,
+            role: finalRole,
           },
         });
       }
@@ -1800,7 +1928,8 @@ export default async function handler(req: any, res: any) {
               [memberId, tripId]
             );
             return sendJson(res, 200, { success: true, memberId });
-          } catch {
+          } catch (err) {
+            console.error("Error deleting trip member:", err);
             return sendJson(res, 503, { success: false, error: "Database unavailable" });
           }
         }

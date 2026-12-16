@@ -30,9 +30,16 @@ async function run() {
         UPDATE public.trips
         SET
           member_user_ids = (
-            SELECT COALESCE(jsonb_agg(DISTINCT user_id), '[]'::jsonb)
-            FROM public.trip_members
-            WHERE trip_id = v_trip_id AND user_id IS NOT NULL AND user_id <> ''
+            SELECT COALESCE(jsonb_agg(DISTINCT uid), '[]'::jsonb)
+            FROM (
+              SELECT user_id AS uid
+              FROM public.trip_members
+              WHERE trip_id = v_trip_id AND user_id IS NOT NULL AND user_id <> ''
+              UNION
+              SELECT owner_id AS uid
+              FROM public.trips
+              WHERE id = v_trip_id AND owner_id IS NOT NULL AND owner_id <> ''
+            ) AS member_and_owner_ids
           ),
           updated_at = NOW()
         WHERE id = v_trip_id;
