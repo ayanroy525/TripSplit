@@ -68,7 +68,13 @@ WHERE t.owner_id IS NOT NULL
     SELECT 1
     FROM public.trip_members tm
     WHERE tm.trip_id = t.id
-      AND (tm.user_id = t.owner_id OR tm.id = t.owner_id)
+      AND (
+        tm.user_id = t.owner_id
+        OR (
+          tm.id = t.owner_id
+          AND (tm.user_id IS NULL OR TRIM(tm.user_id) = '')
+        )
+      )
   );
 
 -- Ensure every trip owner id is present in member_user_ids.
