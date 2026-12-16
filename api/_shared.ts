@@ -434,16 +434,31 @@ export async function verifyBearerTokenAsync(token: string): Promise<{
             // Only accept Supabase Auth JWTs for users that already exist in the app's
             // public.users table. This prevents arbitrary Supabase Auth signups from
             // bypassing the app's registration/rate-limit controls.
+            const supabaseEmail = String(userData.email || "").trim().toLowerCase();
+            const emailConfirmed = Boolean(
+              userData.email_confirmed_at || userData.phone_confirmed_at || userData.confirmed_at
+            );
+            const payloadTokenVersion = Number(payloadRaw?.token_version);
+            const sessionTokenVersion =
+              Number.isFinite(payloadTokenVersion) && payloadTokenVersion > 0 ? payloadTokenVersion : 1;
             let appUserId = String(userData.id);
             let appEmail = String(userData.email || payloadRaw.email || "");
             let appName = String(userData.user_metadata?.name || "");
 
             if (pool) {
-              const uRes = await pool.query(
-                "SELECT id, email, name, COALESCE(token_version, 1) AS token_version FROM public.users WHERE id = $1 OR (email IS NOT NULL AND LOWER(TRIM(email)) = LOWER(TRIM($2))) LIMIT 1;",
-                [userData.id, appEmail]
+              // Resolve by exact id first; only fall back to email when the Supabase identity is confirmed.
+              let uRes = await pool.query(
+                "SELECT id, email, name, COALESCE(token_version, 1) AS token_version FROM public.users WHERE id = $1 LIMIT 1;",
+                [userData.id]
               );
-              const appUser = uRes.rows[0];
+              let appUser = uRes.rows[0];
+              if (!appUser && emailConfirmed && supabaseEmail) {
+                uRes = await pool.query(
+                  "SELECT id, email, name, COALESCE(token_version, 1) AS token_version FROM public.users WHERE LOWER(TRIM(COALESCE(email, ''))) = $1 LIMIT 1;",
+                  [supabaseEmail]
+                );
+                appUser = uRes.rows[0];
+              }
               if (!appUser) {
                 return { session: null };
               }
@@ -456,11 +471,17 @@ export async function verifyBearerTokenAsync(token: string): Promise<{
                 name: appName,
                 iat: payloadRaw.iat || Math.floor(Date.now() / 1000),
                 exp: payloadRaw.exp || Math.floor(Date.now() / 1000) + 3600,
-                tokenVersion: Number(appUser.token_version ?? 1),
+                // Do NOT trust current DB token_version here; downstream check enforces revocation.
+                tokenVersion: sessionTokenVersion,
               };
             } else if (isLocalStoreAllowed()) {
               const localStore = getLocalStore();
-              const appUser = localStore.users.find((u) => u.id === userData.id || (appEmail && String(u.email || "").toLowerCase().trim() === appEmail.toLowerCase().trim()));
+              let appUser = localStore.users.find((u) => u.id === userData.id);
+              if (!appUser && emailConfirmed && supabaseEmail) {
+                appUser = localStore.users.find(
+                  (u) => String(u.email || "").toLowerCase().trim() === supabaseEmail
+                );
+              }
               if (!appUser) {
                 return { session: null };
               }
@@ -470,7 +491,8 @@ export async function verifyBearerTokenAsync(token: string): Promise<{
                 name: appUser.name || appName,
                 iat: payloadRaw.iat || Math.floor(Date.now() / 1000),
                 exp: payloadRaw.exp || Math.floor(Date.now() / 1000) + 3600,
-                tokenVersion: Number((appUser as any).token_version ?? 1),
+                // Do NOT trust current DB token_version here; downstream check enforces revocation.
+                tokenVersion: sessionTokenVersion,
               };
             } else if (process.env.NODE_ENV === "production") {
               return { session: null, dbError: true };

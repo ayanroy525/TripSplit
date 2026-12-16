@@ -105,6 +105,16 @@ async function handler(req: any, res: any) {
     return sendJson(res, 401, { success: false, error: "Invalid Supabase session." });
   }
 
+  const emailConfirmed = Boolean(
+    supaUser.email_confirmed_at || supaUser.phone_confirmed_at || supaUser.confirmed_at
+  );
+  if (!emailConfirmed) {
+    return sendJson(res, 403, {
+      success: false,
+      error: "A confirmed Supabase session is required before syncing password.",
+    });
+  }
+
   const rawBody = parseBody(req);
   const validation = validateWithSchema(syncPasswordSchema, { newPassword: rawBody?.newPassword });
   if (!validation.success || !validation.data) {
@@ -127,15 +137,25 @@ async function handler(req: any, res: any) {
 
   let userRow: any = null;
   try {
-    const userRes = await dbPool.query(
+    // Resolve by exact id first; only fall back to email when the Supabase identity is confirmed.
+    const byIdRes = await dbPool.query(
       `SELECT id, email, name, COALESCE(token_version, 1) AS token_version
        FROM public.users
-       WHERE id = $1 OR LOWER(TRIM(COALESCE(email, ''))) = $2
-       ORDER BY CASE WHEN id = $1 THEN 0 ELSE 1 END
+       WHERE id = $1
        LIMIT 1;`,
-      [supaUser.id, email]
+      [supaUser.id]
     );
-    userRow = userRes.rows[0] || null;
+    userRow = byIdRes.rows[0] || null;
+    if (!userRow && emailConfirmed && email) {
+      const byEmailRes = await dbPool.query(
+        `SELECT id, email, name, COALESCE(token_version, 1) AS token_version
+         FROM public.users
+         WHERE LOWER(TRIM(COALESCE(email, ''))) = $1
+         LIMIT 1;`,
+        [email]
+      );
+      userRow = byEmailRes.rows[0] || null;
+    }
   } catch {
     return sendJson(res, 503, { success: false, error: "Database unavailable" });
   }
@@ -146,11 +166,16 @@ async function handler(req: any, res: any) {
     return sendJson(res, 200, { success: true, synced: false });
   }
 
+  let bumpedTokenVersion = Number(userRow.token_version || 1);
   try {
-    await dbPool.query(
-      "UPDATE public.users SET password_hash = $1, updated_at = NOW() WHERE id = $2;",
+    const updateRes = await dbPool.query(
+      "UPDATE public.users SET password_hash = $1, token_version = COALESCE(token_version, 1) + 1, updated_at = NOW() WHERE id = $2 RETURNING COALESCE(token_version, 1) AS token_version;",
       [newHashed, userRow.id]
     );
+    const returnedVersion = Number(updateRes.rows[0]?.token_version);
+    if (Number.isFinite(returnedVersion) && returnedVersion > 0) {
+      bumpedTokenVersion = returnedVersion;
+    }
   } catch {
     return sendJson(res, 500, { success: false, error: "Failed to sync password." });
   }
@@ -160,7 +185,7 @@ async function handler(req: any, res: any) {
     userRow.id,
     userRow.email || email,
     userRow.name || "Traveler",
-    Number(userRow.token_version || 1)
+    bumpedTokenVersion
   );
   setSessionCookie(res, sessionToken, req);
 
