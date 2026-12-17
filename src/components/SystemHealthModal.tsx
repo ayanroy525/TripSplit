@@ -294,7 +294,11 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
     const a = document.createElement("a");
     a.href = url;
     a.download = `TripSplit_System_Health_${new Date().toISOString().split("T")[0]}.json`;
+    // The anchor must be in the document: the Android shell's download shim
+    // listens on document, and a detached element's click never reaches it.
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 

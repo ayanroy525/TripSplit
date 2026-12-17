@@ -135,7 +135,11 @@ export async function exportBackupJSON(trip?: Trip): Promise<void> {
   const a = document.createElement("a");
   a.href = url;
   a.download = `splittrip-backup-${new Date().toISOString().split("T")[0]}.json`;
+  // Keep the anchor in the document while clicking: the Android shell's
+  // download shim listens on document and misses detached elements.
+  document.body.appendChild(a);
   a.click();
+  document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
 
@@ -172,7 +176,11 @@ export function exportExpensesCSV(trip: Trip): void {
   const a = document.createElement("a");
   a.href = url;
   a.download = `${trip.title.toLowerCase().replace(/\s+/g, "-")}-expenses-${new Date().toISOString().split("T")[0]}.csv`;
+  // Same as the backup export: the anchor must be attached for the Android
+  // shell's document-level download shim to intercept the blob.
+  document.body.appendChild(a);
   a.click();
+  document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
 
