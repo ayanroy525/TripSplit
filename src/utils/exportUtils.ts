@@ -501,5 +501,16 @@ export async function exportTripToPDF(
 
   const cleanTitle = (trip.title || "trip").replace(/[^a-zA-Z0-9_-]/g, "_");
   const fileName = `${cleanTitle}_Expense_Report_${new Date().toISOString().split("T")[0]}.pdf`;
-  doc.save(fileName);
+  // Save via an attached blob anchor instead of doc.save(): jsPDF clicks a
+  // detached link, which the Android shell's document-level download shim
+  // cannot intercept (the WebView then fails on the blob: URL).
+  const pdfBlob = doc.output("blob");
+  const pdfUrl = URL.createObjectURL(pdfBlob);
+  const pdfLink = document.createElement("a");
+  pdfLink.href = pdfUrl;
+  pdfLink.download = fileName;
+  document.body.appendChild(pdfLink);
+  pdfLink.click();
+  document.body.removeChild(pdfLink);
+  URL.revokeObjectURL(pdfUrl);
 }

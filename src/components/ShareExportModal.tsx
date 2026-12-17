@@ -109,15 +109,17 @@ export function ShareExportModal({
   };
 
   const handleDownloadJSON = () => {
-    const dataStr =
-      "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(trip, null, 2));
+    // Blob + attached anchor: the Android shell's download shim only sees
+    // clicks that bubble to document, and it only handles blob: URLs.
+    const blob = new Blob([JSON.stringify(trip, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
     const dlAnchorElem = document.createElement("a");
-    dlAnchorElem.setAttribute("href", dataStr);
-    dlAnchorElem.setAttribute(
-      "download",
-      `${trip.title.toLowerCase().replace(/\s+/g, "_")}_backup.json`
-    );
+    dlAnchorElem.href = url;
+    dlAnchorElem.download = `${trip.title.toLowerCase().replace(/\s+/g, "_")}_backup.json`;
+    document.body.appendChild(dlAnchorElem);
     dlAnchorElem.click();
+    document.body.removeChild(dlAnchorElem);
+    URL.revokeObjectURL(url);
   };
 
   return (
