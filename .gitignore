@@ -8,6 +8,16 @@ coverage/
 !.env.example
 data/
 
+# Android shell build outputs and signing material.
+# NEVER commit the keystore or its passwords: losing the key below means no
+# future APK can ever install over an existing TripSplit install.
+dist-android/
+android-shell/keystore/
+android-shell/.sdk/
+*.keystore
+keystore.properties
+*.apk
+
 # Fix 11: Ignore AI/agent/platform tooling files
 .agents
 agent

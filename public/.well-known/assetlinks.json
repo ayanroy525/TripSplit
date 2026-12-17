@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.tripsplit.app",
+      "sha256_cert_fingerprints": [
+        "30:9E:C8:80:0C:B0:63:1E:B7:39:41:CE:44:5D:12:2B:4C:07:9D:A6:00:87:31:7E:E6:38:6D:E4:95:A6:DB:56"
+      ]
+    }
+  }
+]
