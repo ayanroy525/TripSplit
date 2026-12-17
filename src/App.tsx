@@ -101,7 +101,6 @@ export default function App() {
     setTrips,
     activeTripId,
     setActiveTripId,
-    setCurrentUserId,
     userTrips,
     trip,
     currentUser,
@@ -743,11 +742,6 @@ export default function App() {
             isOpen={isMoreMenuOpen}
             onClose={() => setIsMoreMenuOpen(false)}
             trip={trip}
-            currentUser={currentUser}
-            currentUserId={currentUser.id}
-            onSelectUserId={(id) => {
-              setCurrentUserId(id);
-            }}
             authUser={authUser}
             onOpenAddExpense={() => {
               setIsMoreMenuOpen(false);

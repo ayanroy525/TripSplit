@@ -25,7 +25,8 @@ export function useTripData({ authUser, onNotify }: UseTripDataOptions) {
   const [isHydrated, setIsHydrated] = useState(false);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [activeTripId, setActiveTripId] = useState<string>("");
-  const [currentUserId, setCurrentUserId] = useState<string>(() => authUser?.id || "");
+  // A signed-in user always acts as their own account (no identity switching).
+  const currentUserId = authUser?.id || "";
   const [initialJoinCode, setInitialJoinCode] = useState<string>("");
   const [autoOpenJoinModal, setAutoOpenJoinModal] = useState<boolean>(false);
 
@@ -46,14 +47,6 @@ export function useTripData({ authUser, onNotify }: UseTripDataOptions) {
 
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
-
-  // Keep currentUserId in sync with authUser.id
-  useEffect(() => {
-    const activeUid = authUser?.id;
-    if (activeUid && activeUid !== currentUserId) {
-      setCurrentUserId(activeUid);
-    }
-  }, [authUser?.id, currentUserId]);
 
   // Real-time synchronization & URL deep link routing
   useEffect(() => {
@@ -377,7 +370,6 @@ export function useTripData({ authUser, onNotify }: UseTripDataOptions) {
     activeTripId,
     setActiveTripId,
     currentUserId,
-    setCurrentUserId,
     userTrips,
     trip,
     currentUser,

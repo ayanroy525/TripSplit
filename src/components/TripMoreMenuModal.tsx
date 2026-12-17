@@ -11,7 +11,7 @@ import {
   TrendingUp,
   Clock,
 } from "lucide-react";
-import { Trip, Member, UserAccount } from "../types";
+import { Trip, UserAccount } from "../types";
 import { ThemeToggle } from "./ThemeToggle";
 import { useAuth } from "../context/AuthContext";
 import { AccountSection } from "./trip-more-menu/AccountSection";
@@ -21,9 +21,6 @@ interface TripMoreMenuModalProps {
   isOpen: boolean;
   onClose: () => void;
   trip?: Trip | null;
-  currentUser: Member | undefined;
-  currentUserId: string;
-  onSelectUserId: (id: string) => void;
   authUser: UserAccount | null;
   isViewer?: boolean;
   onOpenAddExpense?: () => void;
@@ -60,9 +57,6 @@ export function TripMoreMenuModal({
   isOpen,
   onClose,
   trip,
-  currentUser,
-  currentUserId,
-  onSelectUserId,
   authUser,
   onOpenProfile,
   onOpenAuthPage,
@@ -214,10 +208,6 @@ export function TripMoreMenuModal({
           }}
         >
           <AccountSection
-            trip={trip}
-            currentUser={currentUser}
-            currentUserId={currentUserId}
-            onSelectUserId={onSelectUserId}
             authUser={authUser}
             onOpenProfile={onOpenProfile}
             onLogout={handleLogout}
