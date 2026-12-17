@@ -181,57 +181,55 @@ export function MemberManagementModal({
             return (
               <div
                 key={m.id}
-                className="p-3.5 bg-[var(--c-card)] border border-[var(--c-line)] rounded-xl flex flex-col gap-2.5 shadow-xs"
+                className="p-3.5 bg-[var(--c-card)] border border-[var(--c-line)] rounded-xl flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between shadow-xs"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar member={m} size={36} />
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[var(--c-ink)] flex items-center gap-2 truncate">
-                        <span className="truncate">{m.name}</span>
-                        {isMe && (
-                          <span className="text-[11px] font-medium text-[var(--c-inkSoft)] bg-[var(--c-lineSoft)] px-2 py-0.5 rounded-full shrink-0">
-                            You
-                          </span>
-                        )}
-                        <RoleBadge role={memberNormRole} />
-                      </div>
-                      <div className="text-xs text-[var(--c-inkSoft)] mt-0.5 truncate">
-                        {m.phone ? `Phone: ${m.phone}` : "No contact added"}
-                      </div>
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <Avatar member={m} size={36} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-[var(--c-ink)] flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                      <span className="truncate max-w-full">{m.name}</span>
+                      {isMe && (
+                        <span className="text-[11px] font-medium text-[var(--c-inkSoft)] bg-[var(--c-lineSoft)] px-2 py-0.5 rounded-full shrink-0">
+                          You
+                        </span>
+                      )}
+                      <RoleBadge role={memberNormRole} />
+                    </div>
+                    <div className="text-xs text-[var(--c-inkSoft)] mt-0.5 truncate">
+                      {m.phone ? `Phone: ${m.phone}` : "No contact added"}
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {/* Role changer for Admin on other members */}
-                    {isAdmin && !isMe && !isOwner ? (
-                      <select
-                        value={memberNormRole}
-                        onChange={(e) => handleRoleChange(m, e.target.value as Role)}
-                        disabled={isSubmitting}
-                        className="text-xs font-semibold px-2 py-1 bg-[var(--c-paperDark)] border border-[var(--c-line)] rounded-lg text-[var(--c-ink)] focus:outline-none focus:border-[var(--c-teal)] cursor-pointer"
-                        title="Change Member Role"
-                      >
-                        <option value="admin">Admin</option>
-                        <option value="participant">Participant</option>
-                        <option value="viewer">Viewer</option>
-                      </select>
-                    ) : null}
-
-                    {/* Remove Member: Admin only, cannot remove owner or oneself */}
-                    {isAdmin && !isMe && !isOwner && (
-                      <button
-                        type="button"
-                        disabled={isSubmitting}
-                        onClick={() => handleRemove(m)}
-                        className="p-1.5 text-[var(--c-inkSoft)] hover:text-[var(--c-rust)] hover:bg-[var(--c-rustSoft)] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                        title="Remove member from trip"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    )}
-                  </div>
                 </div>
+
+                {/* Role & remove controls: wrap under the member on narrow screens
+                    instead of squeezing the name/badge off the card. */}
+                {isAdmin && !isMe && !isOwner && (
+                  <div className="flex items-center justify-end gap-2 shrink-0">
+                    <select
+                      value={memberNormRole}
+                      onChange={(e) => handleRoleChange(m, e.target.value as Role)}
+                      disabled={isSubmitting}
+                      aria-label={`Change role for ${m.name}`}
+                      className="text-xs font-semibold px-2 py-1 bg-[var(--c-paperDark)] border border-[var(--c-line)] rounded-lg text-[var(--c-ink)] focus:outline-none focus:border-[var(--c-teal)] cursor-pointer min-w-0"
+                      title="Change Member Role"
+                    >
+                      <option value="admin">Admin</option>
+                      <option value="participant">Participant</option>
+                      <option value="viewer">Viewer</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => handleRemove(m)}
+                      aria-label={`Remove ${m.name} from trip`}
+                      className="p-1.5 text-[var(--c-inkSoft)] hover:text-[var(--c-rust)] hover:bg-[var(--c-rustSoft)] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                      title="Remove member from trip"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}

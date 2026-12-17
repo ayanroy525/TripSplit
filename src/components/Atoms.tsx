@@ -104,6 +104,8 @@ export function RoleBadge({ role }: { role: Role | string }) {
         background: cfg.bg,
         borderRadius: 999,
         padding: "2px 8px",
+        whiteSpace: "nowrap",
+        flexShrink: 0,
       }}
     >
       <Icon size={11} strokeWidth={2.5} /> {cfg.label}
