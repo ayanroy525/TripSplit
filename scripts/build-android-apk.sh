@@ -16,6 +16,8 @@
 # Overrides (environment):
 #   VERSION_CODE, VERSION_NAME      release version (default: version.properties)
 #   TRIPSPLIT_SERVER_URL            live site URL baked into this build
+#   TRIPSPLIT_ANDROID_DIR           source tree to build (default: android-shell/)
+#   TRIPSPLIT_OUTPUT_NAME           output file stem (default: TripSplit-v<version>)
 #   ANDROID_JAR                     path to a platform android.jar (API 36 for Play)
 #
 # Works on a PC with the Android SDK (build-tools + a platform) and in
@@ -23,10 +25,12 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SHELL_DIR="$ROOT/android-shell"
+SHELL_DIR="${TRIPSPLIT_ANDROID_DIR:-$ROOT/android-shell}"
 OUT_DIR="$ROOT/dist-android"
 WORK_DIR="$OUT_DIR/.work"
-KEYSTORE_DIR="$SHELL_DIR/keystore"
+# One permanent keystore shared by every source tree, so any build can update
+# an install created by any earlier build.
+KEYSTORE_DIR="$ROOT/android-shell/keystore"
 KEYSTORE="$KEYSTORE_DIR/tripsplit.keystore"
 KEYSTORE_PROPS="$KEYSTORE_DIR/keystore.properties"
 SOURCE_ICON="$ROOT/public/pwa-maskable-512x512.png"
@@ -87,13 +91,14 @@ lines = open(path).read().splitlines()
 lines = [("VERSION_CODE=" + code if line.startswith("VERSION_CODE=") else line) for line in lines]
 open(path, "w").write("\n".join(lines) + "\n")
 PY
-    echo "Bumped versionCode to $VERSION_CODE (saved in android-shell/version.properties)"
+    echo "Bumped versionCode to $VERSION_CODE (saved in ${SHELL_DIR#"$ROOT"/}/version.properties)"
 fi
 case "$VERSION_CODE" in
     ''|*[!0-9]*) fail "VERSION_CODE must be a positive integer, got '$VERSION_CODE'" ;;
 esac
 [ "$VERSION_CODE" -ge 1 ] || fail "VERSION_CODE must be >= 1"
-[ -n "$VERSION_NAME" ] || fail "VERSION_NAME is empty in android-shell/version.properties"
+[ -n "$VERSION_NAME" ] || fail "VERSION_NAME is empty in ${SHELL_DIR}/version.properties"
+OUTPUT_STEM="${TRIPSPLIT_OUTPUT_NAME:-TripSplit-v${VERSION_NAME}}"
 
 SERVER_URL="${TRIPSPLIT_SERVER_URL:-}"
 if [ -z "$SERVER_URL" ]; then
@@ -235,11 +240,15 @@ if [ "$BUILD_AAB" = 1 ]; then
     PROTO_FLAG="--proto-format"
     LINK_OUT="$WORK_DIR/proto.apk"
 fi
+ASSETS_FLAG=()
+if [ -d "$SHELL_DIR/assets" ]; then
+    ASSETS_FLAG=(-A "$SHELL_DIR/assets")
+fi
 aapt2 link $PROTO_FLAG \
     -o "$LINK_OUT" \
     -I "$ANDROID_JAR_RESOLVED" \
     --manifest "$WORK_DIR/AndroidManifest.xml" \
-    -A "$SHELL_DIR/assets" \
+    ${ASSETS_FLAG[@]+"${ASSETS_FLAG[@]}"} \
     --min-sdk-version 24 \
     --target-sdk-version 36 \
     --version-code "$VERSION_CODE" \
@@ -263,7 +272,7 @@ PY
 
     python3 "$ROOT/scripts/zipalign.py" "$WORK_DIR/with-dex.apk" "$WORK_DIR/aligned.apk"
 
-    OUT_APK="$OUT_DIR/TripSplit-v${VERSION_NAME}.apk"
+    OUT_APK="$OUT_DIR/${OUTPUT_STEM}.apk"
     TRIPSPLIT_STORE_PASS="$STORE_PASS" TRIPSPLIT_KEY_PASS="$KEY_PASS" \
         apksigner sign \
         --ks "$KEYSTORE" \
@@ -304,14 +313,16 @@ unzip -q "$WORK_DIR/proto.apk" -d "$WORK_DIR/proto"
 cp "$WORK_DIR/proto/AndroidManifest.xml" "$WORK_DIR/bundle/manifest/AndroidManifest.xml"
 cp "$WORK_DIR/proto/resources.pb" "$WORK_DIR/bundle/resources.pb"
 cp -R "$WORK_DIR/proto/res/." "$WORK_DIR/bundle/res/"
-cp -R "$WORK_DIR/proto/assets/." "$WORK_DIR/bundle/assets/"
+if [ -d "$WORK_DIR/proto/assets" ]; then
+    cp -R "$WORK_DIR/proto/assets/." "$WORK_DIR/bundle/assets/"
+fi
 cp "$WORK_DIR/dex/classes.dex" "$WORK_DIR/bundle/dex/classes.dex"
 (cd "$WORK_DIR/bundle" && zip -q -r "$WORK_DIR/base.zip" .)
 
 UNSIGNED_AAB="$WORK_DIR/unsigned.aab"
 java -jar "$BUNDLETOOL_JAR" build-bundle --modules="$WORK_DIR/base.zip" --output="$UNSIGNED_AAB"
 
-OUT_AAB="$OUT_DIR/TripSplit-v${VERSION_NAME}.aab"
+OUT_AAB="$OUT_DIR/${OUTPUT_STEM}.aab"
 # AABs are JAR-signed; apksigner is for APKs and cannot sign a bundle.
 TRIPSPLIT_STORE_PASS="$STORE_PASS" TRIPSPLIT_KEY_PASS="$KEY_PASS" \
     jarsigner \
