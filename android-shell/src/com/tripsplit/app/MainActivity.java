@@ -2,15 +2,20 @@ package com.tripsplit.app;
 
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.app.KeyguardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.text.TextUtils;
 import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,8 +31,11 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
@@ -55,9 +63,12 @@ import java.net.URLConnection;
 public class MainActivity extends Activity {
 
     private static final int FILE_CHOOSER_REQUEST = 1001;
+    private static final int UNLOCK_REQUEST = 1002;
     private static final String OFFLINE_URL = "file:///android_asset/offline.html";
     private static final String RETRY_PREFIX = "tripsplit://retry";
     private static final String SERVER_HOST = Uri.parse(ServerConfig.SERVER_URL).getHost();
+    /** Largest export we will accept through the JS bridge (25 MiB of raw bytes). */
+    private static final int MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
 
     /**
      * Injected before any page script runs (Android 8.0+). Tracks blobs the
@@ -92,8 +103,10 @@ public class MainActivity extends Activity {
     private WebView webView;
     private FrameLayout root;
     private ProgressBar progressBar;
+    private View lockOverlay;
     private ValueCallback<Uri[]> filePathCallback;
     private boolean serverReached;
+    private boolean unlocking;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -118,9 +131,15 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
+        // Never leave the WebView debuggable in a store build: DevTools access
+        // would expose the whole page (and the JS bridge) to anyone on the device.
+        WebView.setWebContentsDebuggingEnabled(false);
+
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
-        cookieManager.setAcceptThirdPartyCookies(webView, true);
+        // The app talks only to its own origin. Third-party cookies (e.g. font
+        // CDNs) are not needed for the HttpOnly session and only widen tracking.
+        cookieManager.setAcceptThirdPartyCookies(webView, false);
 
         webView.setWebViewClient(new TripSplitWebViewClient());
         webView.setWebChromeClient(new TripSplitWebChromeClient());
@@ -143,6 +162,10 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         root.addView(progressBar, progressParams);
+        lockOverlay = buildLockOverlay();
+        root.addView(lockOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        lockOverlay.setVisibility(View.GONE);
         setContentView(root);
 
         // Android 15 (targetSdk 35) enforces edge-to-edge: the WebView would
@@ -154,7 +177,32 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
-            webView.loadUrl(ServerConfig.SERVER_URL);
+            webView.loadUrl(startUrlFromIntent(getIntent()));
+        }
+    }
+
+    /**
+     * Verified App Links open this activity with the site URL. Keep only URLs
+     * on our own https host so an unverified link cannot seed the WebView.
+     */
+    private String startUrlFromIntent(Intent intent) {
+        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) {
+            Uri data = intent.getData();
+            if (data != null && "https".equals(data.getScheme())
+                    && SERVER_HOST.equals(data.getHost())) {
+                return data.toString();
+            }
+        }
+        return ServerConfig.SERVER_URL;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String url = startUrlFromIntent(intent);
+        if (webView != null && !TextUtils.equals(url, webView.getUrl())) {
+            webView.loadUrl(url);
         }
     }
 
@@ -203,6 +251,12 @@ public class MainActivity extends Activity {
         if (webView != null) {
             webView.onResume();
         }
+        // Native app lock: re-check on cold start and whenever the app returns
+        // from the background after the idle timeout.
+        if (AppLock.needsUnlock(this)) {
+            lockUi();
+            requestUnlock();
+        }
     }
 
     @Override
@@ -232,6 +286,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == UNLOCK_REQUEST || requestCode == AppLock.SETTINGS_REQUEST) {
+            unlocking = false;
+            if (resultCode == RESULT_OK) {
+                // Also covers turning the lock off in the settings screen.
+                AppLock.markUnlocked(this);
+                unlockUi();
+            }
+            return;
+        }
         if (requestCode != FILE_CHOOSER_REQUEST) {
             return;
         }
@@ -265,6 +328,137 @@ public class MainActivity extends Activity {
             return;
         }
         webView.loadUrl(OFFLINE_URL);
+    }
+
+    // ------------------------------------------------------------- app lock ---
+
+    private View buildLockOverlay() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER);
+        box.setBackgroundColor(Color.parseColor("#0F172A"));
+        box.setPadding(48, 48, 48, 48);
+
+        TextView title = new TextView(this);
+        title.setText("TripSplit is locked");
+        title.setTextColor(Color.parseColor("#F8FAFC"));
+        title.setTextSize(22);
+        box.addView(title);
+
+        TextView hint = new TextView(this);
+        hint.setText("Confirm your device lock to see your trips and expenses.");
+        hint.setTextColor(Color.parseColor("#CBD5E1"));
+        hint.setTextSize(14);
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hintParams.topMargin = 16;
+        box.addView(hint, hintParams);
+
+        Button unlockButton = new Button(this);
+        unlockButton.setText("Unlock");
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        buttonParams.topMargin = 32;
+        box.addView(unlockButton, buttonParams);
+        unlockButton.setOnClickListener(v -> requestUnlock());
+
+        Button settingsButton = new Button(this);
+        settingsButton.setText("App lock settings");
+        box.addView(settingsButton, buttonParams);
+        settingsButton.setOnClickListener(v -> startActivityForResult(
+                new Intent(this, AppLockActivity.class), AppLock.SETTINGS_REQUEST));
+        return box;
+    }
+
+    private void lockUi() {
+        if (webView != null) {
+            webView.setVisibility(View.GONE);
+        }
+        if (progressBar != null) {
+            progressBar.setVisibility(View.GONE);
+        }
+        if (lockOverlay != null) {
+            lockOverlay.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void unlockUi() {
+        if (lockOverlay != null) {
+            lockOverlay.setVisibility(View.GONE);
+        }
+        if (webView != null) {
+            webView.setVisibility(View.VISIBLE);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void requestUnlock() {
+        if (unlocking || !AppLock.needsUnlock(this)) {
+            return;
+        }
+        unlocking = true;
+
+        // A device with no lock screen cannot satisfy this prompt. Rather than
+        // strand the user, turn the feature off and let the app open.
+        if (!AppLock.deviceHasCredential(this)) {
+            AppLock.setEnabled(this, false);
+            AppLock.markUnlocked(this);
+            unlocking = false;
+            unlockUi();
+            showToast("Set a device lock screen to use App Lock");
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            BiometricPrompt.Builder builder = new BiometricPrompt.Builder(this)
+                    .setTitle("Unlock TripSplit")
+                    .setSubtitle("Confirm your device lock")
+                    .setDescription("Your expense data stays private on this device.")
+                    .setNegativeButton("Lock settings", getMainExecutor(), (dialog, which) -> {
+                        unlocking = false;
+                        startActivityForResult(new Intent(MainActivity.this, AppLockActivity.class),
+                                AppLock.SETTINGS_REQUEST);
+                    });
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG
+                        | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            } else {
+                builder.setDeviceCredentialAllowed(true); // API 28-29
+            }
+            BiometricPrompt prompt = builder.build();
+            prompt.authenticate(new CancellationSignal(), getMainExecutor(),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(
+                                BiometricPrompt.AuthenticationResult result) {
+                            AppLock.markUnlocked(MainActivity.this);
+                            unlocking = false;
+                            unlockUi();
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int errorCode, CharSequence message) {
+                            unlocking = false;
+                            if (message != null) {
+                                showToast(message.toString());
+                            }
+                        }
+                    });
+        } else {
+            KeyguardManager keyguard =
+                    (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            Intent confirm = keyguard == null ? null : keyguard.createConfirmDeviceCredentialIntent(
+                    "Unlock TripSplit", "Confirm your device lock");
+            if (confirm == null) {
+                AppLock.setEnabled(this, false);
+                AppLock.markUnlocked(this);
+                unlocking = false;
+                unlockUi();
+                showToast("Set a device lock screen to use App Lock");
+                return;
+            }
+            startActivityForResult(confirm, UNLOCK_REQUEST);
+        }
     }
 
     private class TripSplitWebViewClient extends WebViewClient {
@@ -305,7 +499,10 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
-            return false;
+            // Deny everything else (file:, data:, custom schemes). Allowing the
+            // WebView to load them would put the JS bridge inside a document we
+            // do not control.
+            return true;
         }
 
         @Override
@@ -416,8 +613,16 @@ public class MainActivity extends Activity {
         public void onDownloadStart(String url, String userAgent, String contentDisposition,
                                     String mimeType, long contentLength) {
             try {
+                // Only download from our own https origin. An arbitrary URL
+                // here could carry the session cookie to a third party.
+                Uri downloadUri = Uri.parse(url);
+                if (!"https".equals(downloadUri.getScheme())
+                        || !SERVER_HOST.equals(downloadUri.getHost())) {
+                    showToast("Download blocked: untrusted source");
+                    return;
+                }
                 String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                DownloadManager.Request request = new DownloadManager.Request(downloadUri);
                 if (mimeType != null) {
                     request.setMimeType(mimeType);
                 }
@@ -450,8 +655,25 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void saveDownload(String fileName, String mimeType, String base64Data) {
             try {
+                // The bridge is attached to the WebView, so verify the calling
+                // document is our own https origin before writing any file.
+                WebView current = MainActivity.this.webView;
+                String currentUrl = current == null ? null : current.getUrl();
+                Uri page = currentUrl == null ? null : Uri.parse(currentUrl);
+                if (page == null || !"https".equals(page.getScheme())
+                        || !SERVER_HOST.equals(page.getHost())) {
+                    return;
+                }
+                if (base64Data == null || base64Data.length() > MAX_DOWNLOAD_BYTES * 4 / 3) {
+                    showToast("Download too large");
+                    return;
+                }
                 String safeName = sanitizeFileName(fileName);
                 byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                if (bytes.length > MAX_DOWNLOAD_BYTES) {
+                    showToast("Download too large");
+                    return;
+                }
                 String mime = mimeType;
                 if (mime == null || mime.trim().isEmpty()) {
                     mime = URLConnection.guessContentTypeFromName(safeName);
@@ -504,6 +726,22 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 showToast("Download failed");
             }
+        }
+
+        /**
+         * Lets the web app add an "App lock settings" button with a site update
+         * only -- no APK rebuild needed.
+         */
+        @JavascriptInterface
+        public void openAppLockSettings() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    startActivityForResult(
+                            new Intent(MainActivity.this, AppLockActivity.class),
+                            AppLock.SETTINGS_REQUEST);
+                }
+            });
         }
 
         private String sanitizeFileName(String name) {

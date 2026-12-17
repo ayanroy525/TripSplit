@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="index, follow" />
+  <title>Privacy Policy — TripSplit</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; line-height: 1.65; }
+    main { max-width: 48rem; margin: 0 auto; padding: 3rem 1.25rem 5rem; }
+    h1 { color: #f8fafc; font-size: 2rem; margin: 0 0 .25rem; }
+    h2 { color: #f8fafc; font-size: 1.2rem; margin: 2.25rem 0 .5rem; }
+    p, li { color: #cbd5e1; }
+    .meta { color: #94a3b8; font-size: .9rem; margin-bottom: 2rem; }
+    ul { padding-left: 1.25rem; }
+    li { margin: .35rem 0; }
+    a { color: #5eead4; }
+    strong { color: #f8fafc; }
+    footer { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid #334155; color: #94a3b8; font-size: .9rem; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>TripSplit Privacy Policy</h1>
+  <p class="meta">Last updated: 17 December 2026</p>
+
+  <p>TripSplit helps groups of travellers record shared expenses, split costs and settle up.
+     This policy explains what data the service handles and why. TripSplit is an open-source
+     project; the source and contact route are at
+     <a href="https://github.com/ayanroy525/TripSplit">github.com/ayanroy525/TripSplit</a>.</p>
+
+  <h2>1. Data you give us</h2>
+  <ul>
+    <li><strong>Account:</strong> email address, display name, and a salted password hash. We never store your password in plain text.</li>
+    <li><strong>Trip content:</strong> trip names and dates, member lists, expenses, amounts, currencies, categories, notes, settlement records, and invitation links.</li>
+    <li><strong>Profile photo:</strong> only if you choose to upload one for your account.</li>
+    <li><strong>Optional notifications:</strong> if you connect Telegram alerts, the chat identifier and the notification messages you choose to send.</li>
+    <li><strong>Support messages:</strong> anything you send when asking for help.</li>
+  </ul>
+
+  <h2>2. Data collected automatically</h2>
+  <ul>
+    <li>Technical information needed to serve the app: IP address, browser/device type, and request timestamps.</li>
+    <li>Essential session data in an <strong>HttpOnly cookie</strong> so you stay signed in.</li>
+    <li>Diagnostic/crash information when error monitoring is active, used only to find and fix faults.</li>
+  </ul>
+  <p>We do not sell your data and we do not run advertising or cross-site tracking.</p>
+
+  <h2>3. How we use it</h2>
+  <p>We use your data to run TripSplit: authenticate you, keep your trips in sync across devices,
+     calculate balances, deliver the notifications you enable, secure the service, and respond to support requests.</p>
+
+  <h2>4. Who processes it</h2>
+  <p>TripSplit uses a small set of infrastructure providers:</p>
+  <ul>
+    <li><strong>Vercel</strong> — hosting and delivery of the website and API.</li>
+    <li><strong>Supabase-compatible PostgreSQL</strong> — database and authentication records.</li>
+    <li><strong>Sentry</strong> — error monitoring, when enabled.</li>
+    <li><strong>Google Fonts</strong> — web fonts (your browser requests these files directly).</li>
+    <li><strong>Frankfurter</strong> — public exchange-rate lookups; no personal data is sent.</li>
+    <li><strong>Telegram</strong> — only if you explicitly enable notifications.</li>
+  </ul>
+  <p>Other members of a trip can see that trip's shared data by design — that is the purpose of the app.</p>
+
+  <h2>5. The Android app</h2>
+  <p>The Android app is a thin native shell that opens this website. It requests only
+     <strong>INTERNET</strong>, <strong>ACCESS_NETWORK_STATE</strong>, and <strong>USE_BIOMETRIC</strong>
+     (for the optional app lock). It does not request access to your contacts, call log, SMS, precise location,
+     or entire photo library. File uploads use the system picker, so you choose the file yourself.</p>
+  <p>The optional <strong>App lock</strong> uses Android's own Keyguard / BiometricPrompt. TripSplit never
+     receives, stores, or transmits your PIN, pattern, password, or fingerprint — it only asks Android whether
+     you unlocked successfully, and remembers the time of the last successful unlock on your device.</p>
+  <p>App data backups are disabled, third-party cookies are disabled in the app's WebView, and all traffic is
+     HTTPS-only. Exported files (CSV/XLSX/PDF/JSON) are written only to your device's Downloads folder.</p>
+
+  <h2>6. Retention and deletion</h2>
+  <p>Your data is kept while your account is active so trips remain available. You can ask for your account
+     and associated data to be deleted at any time using the contact route below.</p>
+
+  <h2>7. Your rights</h2>
+  <p>You may request access to, correction of, or deletion of your personal data, or ask questions about this
+     policy, by opening an issue at
+     <a href="https://github.com/ayanroy525/TripSplit/issues">the project's issue tracker</a>.</p>
+
+  <h2>8. Security</h2>
+  <p>We use HTTPS with HSTS, a content security policy, HttpOnly session cookies, salted password hashes, and
+     least-privilege Android permissions. No system is perfectly secure, but we design to minimise what is held
+     and what any single component can access.</p>
+
+  <h2>9. Changes</h2>
+  <p>We may update this policy when the service changes. The date at the top always reflects the latest version.</p>
+
+  <footer>TripSplit · Privacy first: trip data belongs to the people in the trip.</footer>
+</main>
+</body>
+</html>

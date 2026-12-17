@@ -87,8 +87,24 @@ Play Console setup notes:
   expect extra scrutiny under Play's "limited functionality" / "webview spam"
   policies; see the repo notes on adding native app value.
 
+## Native features
+
+- **App lock** (opt-in): requires the device PIN/pattern/biometrics when the app
+  opens or after a minute in the background. Verification is delegated to
+  Android Keyguard/BiometricPrompt, so TripSplit never handles the secret.
+  Enable it from the long-press launcher shortcut "App lock", or call
+  `TripSplitAndroid.openAppLockSettings()` from the site.
+- **Verified App Links** for `https://trip-split-tawny-nine.vercel.app`, backed
+  by `public/.well-known/assetlinks.json`.
+- Exports/download files are written to the user's Downloads folder; web
+  updates ship from `public/privacy.html` without an APK rebuild.
+
 ## Version history
 
+- `versionCode 4` — Play hardening: origin-guarded JS bridge, host allowlist for
+  downloads, unknown-scheme blocking, third-party cookies off, WebView debugging
+  off, verified App Links, native device-credential app lock, published privacy
+  policy, and launcher shortcut.
 - `versionCode 3` — first Play Store App Bundle: target SDK 36, proto-format
   resources for bundletool, AAB signing/verification, and asset links.
 - `versionCode 2` — fix Android 15 edge-to-edge: WebView now reserves status-bar

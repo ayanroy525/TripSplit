@@ -278,8 +278,9 @@ PY
 
     echo "--- verify ---"
     apksigner verify --verbose "$OUT_APK"
-    SIGNER_SHA256="$(apksigner verify --print-certs "$OUT_APK" | grep -i 'SHA-256 digest' | head -n 1 | sed 's/.*: //')"
-    BADGING="$(aapt2 dump badging "$OUT_APK" | head -n 1)"
+    # sed reads to EOF (unlike head), so pipefail cannot SIGPIPE here.
+    SIGNER_SHA256="$(apksigner verify --print-certs "$OUT_APK" | grep -i 'SHA-256 digest' | sed -n '1p' | sed 's/.*: //')"
+    BADGING="$(aapt2 dump badging "$OUT_APK" | sed -n '1p')"
     echo "badging: $BADGING"
     echo "signer SHA-256: $SIGNER_SHA256"
     case "$BADGING" in
@@ -321,7 +322,7 @@ TRIPSPLIT_STORE_PASS="$STORE_PASS" TRIPSPLIT_KEY_PASS="$KEY_PASS" \
     -signedjar "$OUT_AAB" "$UNSIGNED_AAB" "$KEY_ALIAS" >/dev/null
 
 echo "--- verify ---"
-java -jar "$BUNDLETOOL_JAR" validate --bundle="$OUT_AAB" | head -n 8
+java -jar "$BUNDLETOOL_JAR" validate --bundle="$OUT_AAB"
 # Confirm Play can generate a correctly signed, API 36 APK from our bundle.
 # --aapt2 is needed in Termux because bundletool's bundled aapt2 is x86_64.
 java -jar "$BUNDLETOOL_JAR" build-apks \
@@ -334,8 +335,8 @@ java -jar "$BUNDLETOOL_JAR" build-apks \
     --ks-key-alias="$KEY_ALIAS" \
     --mode=universal
 unzip -o -q "$WORK_DIR/verify.apks" -d "$WORK_DIR/verify-apks"
-BADGING="$(aapt2 dump badging "$WORK_DIR/verify-apks/universal.apk" | head -n 3)"
-SIGNER_SHA256="$(apksigner verify --print-certs "$WORK_DIR/verify-apks/universal.apk" | grep -i 'SHA-256 digest' | head -n 1 | sed 's/.*: //')"
+BADGING="$(aapt2 dump badging "$WORK_DIR/verify-apks/universal.apk" | sed -n '1,3p')"
+SIGNER_SHA256="$(apksigner verify --print-certs "$WORK_DIR/verify-apks/universal.apk" | grep -i 'SHA-256 digest' | sed -n '1p' | sed 's/.*: //')"
 echo "badging: $BADGING"
 echo "signer SHA-256: $SIGNER_SHA256"
 case "$BADGING" in
