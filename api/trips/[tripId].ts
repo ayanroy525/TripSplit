@@ -1794,14 +1794,14 @@ async function handler(req: any, res: any) {
                   memberEmail && memberEmail.trim()
                     ? `COALESCE(u.email_verified, false) = true
                        AND u.email IS NOT NULL AND u.email <> ''
-                       AND LOWER(TRIM(u.email)) = LOWER(TRIM($1))`
+                       AND LOWER(TRIM(u.email)) = LOWER(TRIM($1::text))`
                     : "false";
                 const phoneCond =
                   memberPhone && memberPhone.trim()
                     ? `COALESCE(u.phone_verified, false) = true
                        AND u.phone IS NOT NULL
                        AND RIGHT(regexp_replace(u.phone, '\\D', '', 'g'), 10)
-                           = RIGHT(regexp_replace($2, '\\D', '', 'g'), 10)`
+                           = RIGHT(regexp_replace($2::text, '\\D', '', 'g'), 10)`
                     : "false";
                 const usersRes = await dbPool.query(
                   `SELECT id, name, email, phone, COALESCE(email_verified, false) AS email_verified, COALESCE(phone_verified, false) AS phone_verified
