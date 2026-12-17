@@ -422,7 +422,9 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                   <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                     {latestCheck?.error_details
                       ? latestCheck.error_details
-                      : "PostgreSQL 17.6 connected. Row counts, authentication RPCs, and multi-user split calculations are verified."}
+                      : latestCheck
+                        ? "PostgreSQL 17.6 connected. Row counts, authentication RPCs, and multi-user split calculations are verified."
+                        : "No diagnostic record loaded yet. Tap Live Diagnostics to run a check now."}
                   </p>
                 </div>
               </div>
@@ -435,7 +437,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                     <Cpu className="w-4 h-4 text-slate-500" />
                   </div>
                   <div className="text-2xl font-bold font-mono tabular-nums text-slate-100">
-                    {latestCheck?.latency_ms ?? 0}
+                    {latestCheck ? latestCheck.latency_ms : "–"}
                     <span className="text-sm font-normal text-slate-400 ml-1">ms</span>
                   </div>
                   <div className="text-xs text-emerald-400 mt-1 flex items-center gap-1 font-medium">
@@ -450,7 +452,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                     <ShieldCheck className="w-4 h-4 text-slate-500" />
                   </div>
                   <div className="text-2xl font-bold font-mono tabular-nums text-slate-100">
-                    {latestCheck?.auth_ok ? "Passed" : "Failed"}
+                    {latestCheck ? (latestCheck.auth_ok ? "Passed" : "Failed") : "Not run"}
                   </div>
                   <div className="text-xs text-slate-400 mt-1">
                     <span>lookup_user_for_auth callable</span>
@@ -463,7 +465,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                     <Database className="w-4 h-4 text-slate-500" />
                   </div>
                   <div className="text-2xl font-bold font-mono tabular-nums text-slate-100">
-                    {latestCheck?.rpc_ok ? "Passed" : "Failed"}
+                    {latestCheck ? (latestCheck.rpc_ok ? "Passed" : "Failed") : "Not run"}
                   </div>
                   <div className="text-xs text-slate-400 mt-1">
                     <span>get_user_trips_data accessible</span>
