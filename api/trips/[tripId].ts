@@ -1790,24 +1790,25 @@ async function handler(req: any, res: any) {
                 // Email: verified users whose trimmed/lowercased email equals
                 // the member's (same rule as emailsMatch). Phone: verified
                 // users whose last-10 digits equal the member's.
-                const emailCond =
-                  memberEmail && memberEmail.trim()
-                    ? `COALESCE(u.email_verified, false) = true
-                       AND u.email IS NOT NULL AND u.email <> ''
-                       AND LOWER(TRIM(u.email)) = LOWER(TRIM($1::text))`
-                    : "false";
-                const phoneCond =
-                  memberPhone && memberPhone.trim()
-                    ? `COALESCE(u.phone_verified, false) = true
-                       AND u.phone IS NOT NULL
-                       AND RIGHT(regexp_replace(u.phone, '\\D', '', 'g'), 10)
-                           = RIGHT(regexp_replace($2::text, '\\D', '', 'g'), 10)`
-                    : "false";
+                // Both placeholders always stay in the SQL: binding two
+                // parameters to a statement that conditionally omits one
+                // fails with 08P01 and surfaced as a 503. An empty value
+                // simply matches nothing.
                 const usersRes = await dbPool.query(
                   `SELECT id, name, email, phone, COALESCE(email_verified, false) AS email_verified, COALESCE(phone_verified, false) AS phone_verified
                    FROM public.users u
-                   WHERE ${emailCond}
-                      OR ${phoneCond}
+                   WHERE (
+                       COALESCE(u.email_verified, false) = true
+                       AND u.email IS NOT NULL AND u.email <> ''
+                       AND $1 <> ''
+                       AND LOWER(TRIM(u.email)) = LOWER(TRIM($1::text))
+                     ) OR (
+                       COALESCE(u.phone_verified, false) = true
+                       AND u.phone IS NOT NULL
+                       AND $2 <> ''
+                       AND RIGHT(regexp_replace(u.phone, '\\D', '', 'g'), 10)
+                           = RIGHT(regexp_replace($2::text, '\\D', '', 'g'), 10)
+                     )
                    LIMIT 1;`,
                   [memberEmail || "", memberPhone || ""]
                 );
