@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
     private TextView profileEmailText;
 
     private boolean loadInFlight = false;
+    private boolean openSettingsAfterUnlock = false;
     private String pendingDeepLinkTripId;
     private String pendingDeepLinkTripName;
 
@@ -273,8 +274,12 @@ public class MainActivity extends Activity {
         unlockBtn.setOnClickListener(v -> requestUnlock());
 
         Button lockSettingsBtn = UI.secondaryButton(this, "App lock settings");
-        lockSettingsBtn.setOnClickListener(v ->
-                startActivity(new Intent(MainActivity.this, AppLockActivity.class)));
+        // Never open settings straight from the lock screen: that would let
+        // anyone disable the lock without knowing the device credential.
+        lockSettingsBtn.setOnClickListener(v -> {
+            openSettingsAfterUnlock = true;
+            requestUnlock();
+        });
 
         lockOverlay.addView(icon);
         lockOverlay.addView(UI.gap(this, 12));
@@ -303,6 +308,10 @@ public class MainActivity extends Activity {
         hideLockOverlay();
         // If an App Link arrived while locked, open it now.
         openPendingDeepLink();
+        if (openSettingsAfterUnlock) {
+            openSettingsAfterUnlock = false;
+            startActivity(new Intent(this, AppLockActivity.class));
+        }
     }
 
     private void requestUnlock() {
@@ -430,6 +439,29 @@ public class MainActivity extends Activity {
     }
 
     private void logout() {
+        // Best-effort server-side revocation (bumps tokenVersion and expires the
+        // cookie) before dropping the local copy, so a stolen cookie dies too.
+        Task.run(() -> {
+            try {
+                net.post("/api/auth/logout", new JSONObject());
+            } catch (Exception ignored) {
+                // Offline logout still clears the local session below.
+            }
+            return null;
+        }, new Task.Done<Object>() {
+            @Override
+            public void onResult(Object value) {
+                finishLogout();
+            }
+
+            @Override
+            public void onError(String message) {
+                finishLogout();
+            }
+        });
+    }
+
+    private void finishLogout() {
         net.clearSession();
         // Also clear cached session identity defensively.
         try {
