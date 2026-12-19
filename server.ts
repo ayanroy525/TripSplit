@@ -69,12 +69,16 @@ app.use(
         frameAncestors: isProd ? ["'none'"] : ["'self'", "https:"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
+        objectSrc: ["'none'"],
+        ...(isProd ? { upgradeInsecureRequests: [] } : {}),
       },
     },
     frameguard: isProd ? { action: "deny" } : false,
     crossOriginEmbedderPolicy: false,
+    hidePoweredBy: true,
   })
 );
+app.disable("x-powered-by");
 
 // CORS Whitelist Protection & Security Headers using shared strict policy
 app.use((req, res, next) => {

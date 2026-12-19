@@ -406,7 +406,7 @@ async function handler(req: any, res: any) {
     };
   };
 
-  if (candidateUsers.length === 0) {
+  if (candidateUsers.length === 0 && process.env.ALLOW_SUPABASE_PASSWORD_FALLBACK === "true") {
     try {
       const supaAuth = await trySupabasePasswordAuth(await resolveSupabaseEmails(), inputPassword);
       if (supaAuth) {

@@ -980,6 +980,41 @@ describe("Security Hardening Suite", () => {
       expect(verifyCsrfRequest(crossSiteReq).valid).toBe(false);
     });
 
+    it("rejects browser cross-site and untrusted fetch-site CSRF even with a custom header", () => {
+      const crossSiteReq = {
+        method: "POST",
+        headers: {
+          host: "trip-split-prod.vercel.app",
+          origin: "https://trip-split-prod.vercel.app",
+          "sec-fetch-site": "cross-site",
+          "x-requested-with": "XMLHttpRequest",
+        },
+      };
+      const crossSiteResult = verifyCsrfRequest(crossSiteReq);
+      expect(crossSiteResult.valid).toBe(false);
+      expect(crossSiteResult.error).toMatch(/cross-site/i);
+
+      const crossOriginReq = {
+        method: "POST",
+        headers: {
+          host: "trip-split-prod.vercel.app",
+          "sec-fetch-site": "same-origin",
+          "x-requested-with": "XMLHttpRequest",
+        },
+      };
+      expect(verifyCsrfRequest(crossOriginReq).valid).toBe(true);
+
+      const untrustedFetchSiteReq = {
+        method: "POST",
+        headers: {
+          host: "trip-split-prod.vercel.app",
+          "sec-fetch-site": "unsafe-url",
+          "x-requested-with": "XMLHttpRequest",
+        },
+      };
+      expect(verifyCsrfRequest(untrustedFetchSiteReq).valid).toBe(false);
+    });
+
     it("sets SameSite=Lax cookies in production and localhost, and Partitioned SameSite=None only on non-prod .run.app previews", () => {
       const prevEnv = process.env.NODE_ENV;
       try {

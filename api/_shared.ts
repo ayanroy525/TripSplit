@@ -583,16 +583,45 @@ export function verifyCsrfRequest(req: any): { valid: boolean; error?: string } 
     return { valid: true };
   }
 
-  // Check Origin header if present: allow same-origin requests or explicitly allowlisted origins
   const origin = String(req?.headers?.origin || req?.headers?.Origin || "").trim();
-  if (origin && !isSameOriginRequest(req, origin) && !isOriginAllowed(origin)) {
+  const secFetchSite = String(
+    req?.headers?.["sec-fetch-site"] || req?.headers?.["Sec-Fetch-Site"] || ""
+  )
+    .trim()
+    .toLowerCase();
+
+  // Browser-supplied Sec-Fetch-Site is an authoritative CSRF signal when present.
+  if (secFetchSite === "cross-site") {
     logSecurityEvent("CSRF_REJECTED", {
-      reason: "DISALLOWED_ORIGIN",
+      reason: "CROSS_SITE_REQUEST",
       method,
-      origin,
+      origin: origin || null,
+      secFetchSite,
       ip: getClientIp(req),
     });
-    return { valid: false, error: "CSRF validation failed: untrusted origin" };
+    return { valid: false, error: "CSRF validation failed: cross-site request" };
+  }
+
+  // Check Origin header if present: allow same-origin requests or explicitly allowlisted origins
+  if (origin) {
+    if (!isSameOriginRequest(req, origin) && !isOriginAllowed(origin)) {
+      logSecurityEvent("CSRF_REJECTED", {
+        reason: "DISALLOWED_ORIGIN",
+        method,
+        origin,
+        ip: getClientIp(req),
+      });
+      return { valid: false, error: "CSRF validation failed: untrusted origin" };
+    }
+  } else if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "same-site" && secFetchSite !== "none") {
+    // Unexpected Sec-Fetch-Site values (e.g. cross-origin without Origin) fail closed.
+    logSecurityEvent("CSRF_REJECTED", {
+      reason: "UNTRUSTED_FETCH_SITE",
+      method,
+      secFetchSite,
+      ip: getClientIp(req),
+    });
+    return { valid: false, error: "CSRF validation failed: untrusted request context" };
   }
 
   // Require custom header X-Requested-With on state-changing requests
