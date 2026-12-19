@@ -13,6 +13,7 @@ import {
   resolveTripMemberRowId,
   hashPasswordNode,
 } from "../api/_shared";
+import { mapServerTripToClientTrip } from "../src/utils/storage/mappers";
 
 function createMockReq(opts: {
   method?: string;
@@ -1110,5 +1111,75 @@ describe("Member visibility regression tests", () => {
     expect(
       getLocalStore().trip_members.some((m: any) => m.trip_id === "trip_sync_admin_add" && m.name === "Sync Admin Added")
     ).toBe(true);
+  });
+
+  it("returns linked members' profile photos to other users in trips (local store + client mapper)", async () => {
+    const store = getLocalStore();
+    const other = store.users.find((u: any) => u.id === OTHER_ID);
+    expect(other).toBeTruthy();
+    (other as any).avatar_url = "data:image/jpeg;base64,OTHER_PHOTO_V1";
+
+    await createTripAs(OWNER_ID, "owner@example.com", "Owner A", {
+      id: "trip_avatar_visibility",
+      title: "Avatar Trip",
+      ownerId: OWNER_ID,
+      ownerName: "Owner A",
+      inviteCode: "TRIP-AVATAR01",
+      members: [
+        { id: OWNER_ID, userId: OWNER_ID, name: "Owner A", role: "owner", status: "active" },
+        { id: "m_other_avatar", userId: OTHER_ID, name: "Other B", role: "participant", status: "active" },
+      ],
+    });
+
+    // Owner's /api/user-trips payload must include Other B's profile photo.
+    const listRes = createMockRes();
+    await userTripsHandler(
+      createMockReq({
+        method: "GET",
+        url: "/api/user-trips",
+        headers: authCookie(OWNER_ID, "owner@example.com", "Owner A"),
+      }),
+      listRes
+    );
+    expect(listRes._status).toBe(200);
+    const listedTrip = listRes._body?.trips?.find((t: any) => t.id === "trip_avatar_visibility");
+    expect(listedTrip).toBeTruthy();
+    const listedMember = listedTrip.members.find((m: any) => m.user_id === OTHER_ID);
+    expect(listedMember?.avatar_url).toBe("data:image/jpeg;base64,OTHER_PHOTO_V1");
+
+    // Client mapper exposes it as avatarUrl for the Avatar component.
+    const mapped = mapServerTripToClientTrip(listedTrip);
+    const mappedMember = mapped.members.find((m) => m.userId === OTHER_ID);
+    expect(mappedMember?.avatarUrl).toBe("data:image/jpeg;base64,OTHER_PHOTO_V1");
+
+    // Single-trip GET must include it too.
+    const detailRes = createMockRes();
+    await tripHandler(
+      createMockReq({
+        method: "GET",
+        url: "/api/trips/trip_avatar_visibility",
+        headers: authCookie(OWNER_ID, "owner@example.com", "Owner A"),
+      }),
+      detailRes
+    );
+    expect(detailRes._status).toBe(200);
+    const detailMember = detailRes._body?.trip?.members?.find((m: any) => m.user_id === OTHER_ID);
+    expect(detailMember?.avatar_url).toBe("data:image/jpeg;base64,OTHER_PHOTO_V1");
+    expect(mapServerTripToClientTrip(detailRes._body.trip).members.find((m) => m.userId === OTHER_ID)?.avatarUrl)
+      .toBe("data:image/jpeg;base64,OTHER_PHOTO_V1");
+
+    // Profile photo changes propagate without rewriting trip_members.
+    (other as any).avatar_url = "data:image/jpeg;base64,OTHER_PHOTO_V2";
+    const detailRes2 = createMockRes();
+    await tripHandler(
+      createMockReq({
+        method: "GET",
+        url: "/api/trips/trip_avatar_visibility",
+        headers: authCookie(OWNER_ID, "owner@example.com", "Owner A"),
+      }),
+      detailRes2
+    );
+    expect(detailRes2._body?.trip?.members?.find((m: any) => m.user_id === OTHER_ID)?.avatar_url)
+      .toBe("data:image/jpeg;base64,OTHER_PHOTO_V2");
   });
 });

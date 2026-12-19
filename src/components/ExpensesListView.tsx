@@ -383,7 +383,7 @@ export function ExpensesListView({
                       <div className="flex items-center gap-2">
                         <span className="text-[var(--c-inkSoft)] font-medium">Paid by:</span>
                         <div className="flex items-center gap-1.5 bg-[var(--c-paperDark)] px-2 py-1 rounded-lg border border-[var(--c-line)]">
-                          {payerAvatar && <Avatar name={payerAvatar.name} color={payerAvatar.avatarColor} size={18} />}
+                          {payerAvatar && <Avatar member={payerAvatar} size={18} />}
                           <span className="font-bold text-[var(--c-ink)]">{payerLabel}</span>
                         </div>
                       </div>
@@ -481,6 +481,7 @@ export function ExpensesListView({
                                               className="inline-block"
                                             >
                                               <Avatar
+                                                member={m}
                                                 name={m?.name || pid}
                                                 color={m?.avatarColor || "#1F6259"}
                                                 size={16}
@@ -526,7 +527,7 @@ export function ExpensesListView({
                                   }`}
                                 >
                                   <div className="flex items-center gap-1.5 truncate">
-                                    <Avatar name={m?.name || pid} color={m?.avatarColor || "#1F6259"} size={18} />
+                                    <Avatar member={m} name={m?.name || pid} color={m?.avatarColor || "#1F6259"} size={18} />
                                     <span className="truncate">{m?.name || pid}</span>
                                     {isMe && <span className="text-[10px] text-[var(--c-teal)]">(You)</span>}
                                     {shareWeight != null && (

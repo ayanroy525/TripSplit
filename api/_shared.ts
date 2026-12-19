@@ -1850,6 +1850,7 @@ export interface LocalMemberRecord {
   email?: string;
   phone?: string;
   avatar_color?: string;
+  avatar_url?: string | null;
   role?: string;
   joined_at?: string;
   status?: string;
@@ -1976,6 +1977,31 @@ export function saveLocalUser(user: LocalUserRecord): void {
   saveLocalStore(store);
 }
 
+/**
+ * Local-store equivalent of the Postgres `trip_members LEFT JOIN users`:
+ * attach each linked account's current profile photo/color to trip member rows
+ * returned by the API so other members see updated profile pictures.
+ */
+export function enrichLocalTripMembers(members: LocalMemberRecord[]): LocalMemberRecord[] {
+  const store = getLocalStore();
+  const usersById = new Map<string, LocalUserRecord>();
+  for (const u of store.users || []) {
+    if (u && u.id) usersById.set(String(u.id), u);
+  }
+  return members.map((m) => {
+    const linkedId = String(m.user_id || (m as any).userId || m.id || "").trim();
+    const user = linkedId ? usersById.get(linkedId) : undefined;
+    if (!user) return m;
+    const avatarUrl =
+      (user as any).avatar_url || (user as any).avatarUrl || (m as any).avatar_url || null;
+    return {
+      ...m,
+      avatar_color: user.avatar_color || m.avatar_color,
+      avatar_url: avatarUrl,
+    };
+  });
+}
+
 // Fix 6: Only match verified email/phone using exact normalized last-10-digit comparison
 export function getFullTripsForUser(userId: string) {
   const store = getLocalStore();
@@ -2006,7 +2032,9 @@ export function getFullTripsForUser(userId: string) {
 
   return matchingTrips.map((trip) => ({
     ...trip,
-    members: store.trip_members.filter((m) => m.trip_id === trip.id),
+    members: enrichLocalTripMembers(
+      store.trip_members.filter((m) => m.trip_id === trip.id)
+    ),
     expenses: store.expenses.filter((e) => e.trip_id === trip.id && !e.deleted),
     payments: store.payments.filter((p) => p.trip_id === trip.id),
     activities: store.activities.filter((a) => a.trip_id === trip.id).slice(0, 50),

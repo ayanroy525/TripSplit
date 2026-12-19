@@ -104,7 +104,12 @@ async function handler(req: ApiRequest, res: ApiResponse) {
     const tripIds = trips.map((t) => t.id);
     const [membersRes, expensesRes, paymentsRes, activitiesRes] = await Promise.all([
       dbPool.query<DbTripChildRow>(
-        "SELECT * FROM public.trip_members WHERE trip_id = ANY($1::text[]) ORDER BY joined_at ASC;",
+        `SELECT tm.*, NULLIF(u.avatar_url, '') AS avatar_url
+         FROM public.trip_members tm
+         LEFT JOIN public.users u
+           ON u.id = COALESCE(NULLIF(tm.user_id, ''), tm.id)
+         WHERE tm.trip_id = ANY($1::text[])
+         ORDER BY tm.joined_at ASC;`,
         [tripIds]
       ),
       dbPool.query<DbTripChildRow>(

@@ -20,6 +20,9 @@ export interface DbMemberRow {
   name?: string;
   role?: Role;
   avatar_color?: string;
+  avatarColor?: string;
+  avatar_url?: string | null;
+  avatarUrl?: string | null;
   phone?: string | null;
   email?: string | null;
   joined_at?: string;
@@ -167,7 +170,8 @@ export function mapRowToMember(row: DbMemberRow): Member {
     userId: row.user_id || row.id,
     name: row.name || "Member",
     role: row.role || "participant",
-    avatarColor: row.avatar_color || "#1F6259",
+    avatarColor: row.avatar_color || row.avatarColor || "#1F6259",
+    avatarUrl: row.avatar_url || row.avatarUrl || undefined,
     phone: row.phone || undefined,
     email: row.email || undefined,
     joinedAt: row.joined_at || new Date().toISOString(),

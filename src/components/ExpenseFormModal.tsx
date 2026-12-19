@@ -548,7 +548,7 @@ export function ExpenseFormModal({
                         : "bg-[var(--c-card)] text-[var(--c-inkSoft)] border-[var(--c-line)] hover:border-[var(--c-line)]"
                     }`}
                   >
-                    <Avatar name={m.name} color={m.avatarColor} size={20} />
+                    <Avatar member={m} size={20} />
                     <span>{m.name}</span>
                     {m.id === currentUserId && <span className="opacity-70 text-[10px]">(You)</span>}
                   </button>
@@ -562,7 +562,7 @@ export function ExpenseFormModal({
                 {members.map((m) => (
                   <div key={m.id} className="bg-[var(--c-card)] border border-[var(--c-line)] rounded-xl p-2.5 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Avatar name={m.name} color={m.avatarColor} size={22} />
+                      <Avatar member={m} size={22} />
                       <span className="text-xs font-bold text-[var(--c-ink)] truncate">{m.name}</span>
                     </div>
                     <div className="relative w-28">
@@ -675,7 +675,7 @@ export function ExpenseFormModal({
                       onChange={() => toggleParticipant(m.id)}
                       className="w-4 h-4 text-[var(--c-teal)] rounded-md border-[var(--c-line)] focus:ring-[var(--c-teal)] cursor-pointer"
                     />
-                    <Avatar name={m.name} color={m.avatarColor} size={24} />
+                    <Avatar member={m} size={24} />
                     <div className="truncate">
                       <div className="text-xs font-bold text-[var(--c-ink)]">{m.name}</div>
                       <div className="text-[10px] text-[var(--c-inkSoft)]">{m.role}</div>

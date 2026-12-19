@@ -13,6 +13,7 @@ import {
   sendJson,
   getLocalStore,
   saveLocalStore,
+  enrichLocalTripMembers,
   generateSecureInviteCode,
   getDefaultInviteExpiryIso,
   normalizeInviteCode,
@@ -880,7 +881,15 @@ async function handler(req: any, res: any) {
         txOpen = false;
 
         const [membersRes, expensesRes, paymentsRes, activitiesRes] = await Promise.all([
-          dbPool.query("SELECT * FROM public.trip_members WHERE trip_id = $1 ORDER BY joined_at ASC;", [trip.id]),
+          dbPool.query(
+            `SELECT tm.*, NULLIF(u.avatar_url, '') AS avatar_url
+             FROM public.trip_members tm
+             LEFT JOIN public.users u
+               ON u.id = COALESCE(NULLIF(tm.user_id, ''), tm.id)
+             WHERE tm.trip_id = $1
+             ORDER BY tm.joined_at ASC;`,
+            [trip.id]
+          ),
           dbPool.query(
             "SELECT * FROM public.expenses WHERE trip_id = $1 AND COALESCE(deleted, false) = false ORDER BY created_at DESC;",
             [trip.id]
@@ -1022,7 +1031,9 @@ async function handler(req: any, res: any) {
       tripId: trip.id,
       trip: {
         ...trip,
-        members: store.trip_members.filter((m: any) => m.trip_id === trip.id),
+        members: enrichLocalTripMembers(
+          store.trip_members.filter((m: any) => m.trip_id === trip.id)
+        ),
         expenses: store.expenses.filter((e: any) => e.trip_id === trip.id && !e.deleted),
         payments: store.payments.filter((p: any) => p.trip_id === trip.id),
         activities: store.activities.filter((a: any) => a.trip_id === trip.id),
@@ -2003,6 +2014,19 @@ async function handler(req: any, res: any) {
               );
             }
 
+            let memberAvatarUrl: string | undefined;
+            if (resolvedUserId) {
+              try {
+                const avatarRes = await dbPool.query(
+                  "SELECT avatar_url FROM public.users WHERE id = $1 LIMIT 1;",
+                  [resolvedUserId]
+                );
+                memberAvatarUrl = avatarRes.rows[0]?.avatar_url || undefined;
+              } catch {
+                // Profile lookup is best-effort; the member row was saved.
+              }
+            }
+
             return sendJson(res, 200, {
               success: true,
               member: {
@@ -2012,6 +2036,9 @@ async function handler(req: any, res: any) {
                 userId: resolvedUserId,
                 name: resolvedName,
                 role: safeRole,
+                ...(memberAvatarUrl
+                  ? { avatarUrl: memberAvatarUrl, avatar_url: memberAvatarUrl }
+                  : {}),
               },
             });
           } catch (err) {
@@ -2140,6 +2167,12 @@ async function handler(req: any, res: any) {
         }
         saveLocalStore(store);
 
+        const localProfile = finalUserId
+          ? (store.users || []).find((u: any) => String(u.id) === String(finalUserId))
+          : undefined;
+        const localAvatarUrl = localProfile
+          ? localProfile.avatar_url || (localProfile as any).avatarUrl || undefined
+          : undefined;
         return sendJson(res, 200, {
           success: true,
           member: {
@@ -2149,6 +2182,9 @@ async function handler(req: any, res: any) {
             userId: finalUserId,
             name: resolvedName,
             role: finalRole,
+            ...(localAvatarUrl
+              ? { avatarUrl: localAvatarUrl, avatar_url: localAvatarUrl }
+              : {}),
           },
         });
       }
@@ -2416,7 +2452,15 @@ async function handler(req: any, res: any) {
       }
 
       const [membersRes, expensesRes, paymentsRes, activitiesRes] = await Promise.all([
-        dbPool.query("SELECT * FROM public.trip_members WHERE trip_id = $1 ORDER BY joined_at ASC;", [trip.id]),
+        dbPool.query(
+          `SELECT tm.*, NULLIF(u.avatar_url, '') AS avatar_url
+           FROM public.trip_members tm
+           LEFT JOIN public.users u
+             ON u.id = COALESCE(NULLIF(tm.user_id, ''), tm.id)
+           WHERE tm.trip_id = $1
+           ORDER BY tm.joined_at ASC;`,
+          [trip.id]
+        ),
         dbPool.query(
           "SELECT * FROM public.expenses WHERE trip_id = $1 AND COALESCE(deleted, false) = false ORDER BY created_at DESC;",
           [trip.id]
@@ -2450,7 +2494,9 @@ async function handler(req: any, res: any) {
     success: true,
     trip: {
       ...trip,
-      members: store.trip_members.filter((m: any) => m.trip_id === trip.id),
+      members: enrichLocalTripMembers(
+        store.trip_members.filter((m: any) => m.trip_id === trip.id)
+      ),
       expenses: store.expenses.filter((e: any) => e.trip_id === trip.id && !e.deleted),
       payments: store.payments.filter((p: any) => p.trip_id === trip.id),
       activities: store.activities.filter((a: any) => a.trip_id === trip.id),
