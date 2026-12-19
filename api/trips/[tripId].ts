@@ -6,6 +6,7 @@ import {
   verifyAuthRequest,
   verifyCsrfRequest,
   checkTripAuthorization,
+  isPaymentCreditorForUser,
   sanitizeReceiptUrl,
   setCorsHeaders,
   parseBody,
@@ -1623,6 +1624,38 @@ async function handler(req: any, res: any) {
             return sendJson(res, 403, {
               success: false,
               error: "Access denied: Participants can only record payments they are involved in.",
+            });
+          }
+
+          // A debtor must not be able to confirm their own pending payment.
+          // Only the creditor (or an admin) may flip the status to confirmed.
+          const nextStatus = String(payment.status || "").toLowerCase();
+          if (
+            ownership.exists &&
+            (nextStatus === "confirmed" || nextStatus === "paid" || nextStatus === "completed" || nextStatus === "settled") &&
+            !(await isPaymentCreditorForUser(
+              dbPool,
+              tripId,
+              [
+                ownership.row?.to_member_id,
+                ownership.row?.to_user_id,
+                ownership.row?.toMemberId,
+                ownership.row?.toUserId,
+                ownership.row?.to,
+              ],
+              userId
+            ))
+          ) {
+            logSecurityEvent("PERMISSION_DENIED", {
+              scope: "confirm-payment-not-creditor",
+              userId,
+              tripId,
+              paymentId,
+              ip: clientIp,
+            });
+            return sendJson(res, 403, {
+              success: false,
+              error: "Access denied: Only the payment receiver can confirm a payment.",
             });
           }
         }

@@ -5,6 +5,7 @@ import {
   isLocalStoreAllowed,
   verifyAuthRequest,
   checkTripAuthorization,
+  isPaymentCreditorForUser,
   sanitizeReceiptUrl,
   setCorsHeaders,
   sendJson,
@@ -596,6 +597,37 @@ async function handler(req: any, res: any) {
             return sendJson(res, 403, {
               success: false,
               error: "Access denied: Participants can only modify payments they are involved in.",
+            });
+          }
+          // Only the receiver may confirm an existing pending payment.
+          const nextStatus = String((payload as any)?.status || "").toLowerCase();
+          if (
+            type === "RECORD_PAYMENT" &&
+            ownership.exists &&
+            (nextStatus === "confirmed" || nextStatus === "paid" || nextStatus === "completed" || nextStatus === "settled") &&
+            !(await isPaymentCreditorForUser(
+              dbPool,
+              tripId,
+              [
+                ownership.row?.to_member_id,
+                ownership.row?.to_user_id,
+                ownership.row?.toMemberId,
+                ownership.row?.toUserId,
+                ownership.row?.to,
+              ],
+              userId
+            ))
+          ) {
+            logSecurityEvent("PERMISSION_DENIED", {
+              scope: "sync_confirm_payment_not_creditor",
+              tripId,
+              paymentId: targetPaymentId,
+              userId,
+              ip: clientIp,
+            });
+            return sendJson(res, 403, {
+              success: false,
+              error: "Access denied: Only the payment receiver can confirm a payment.",
             });
           }
           if (!ownership.exists && type === "RECORD_PAYMENT") {

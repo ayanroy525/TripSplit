@@ -965,6 +965,52 @@ export async function checkTripAuthorization(
   return { isOwner: false, isMember: false, canAccess: false };
 }
 
+/**
+ * Only the creditor (receiver) of a payment — or a trip admin — may
+ * confirm it. A debtor must not be able to mark their own debt as paid.
+ * `toCandidates` holds every id form used across client/DB versions:
+ * account id, member-row id, snake_case and camelCase fields.
+ */
+export async function isPaymentCreditorForUser(
+  poolInstance: Pool | null,
+  tripId: string,
+  toCandidates: unknown[],
+  userId: string
+): Promise<boolean> {
+  const ids = toCandidates
+    .map((v) => String(v || "").trim())
+    .filter(Boolean);
+  if (!ids.length || !userId) return false;
+  // Do not short-circuit on ids.includes(userId): the member-row lookup is
+  // authoritative, so a forged/mis-mapped receiver candidate cannot grant
+  // confirmation rights on its own.
+
+  if (poolInstance) {
+    try {
+      const res = await poolInstance.query(
+        `SELECT 1 FROM public.trip_members
+         WHERE trip_id = $1 AND (user_id = $2 OR id = $2)
+           AND (id = ANY($3::text[]) OR user_id = ANY($3::text[]))
+         LIMIT 1;`,
+        [tripId, userId, ids]
+      );
+      return res.rows.length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  if (!isLocalStoreAllowed()) return false;
+  try {
+    const store = getLocalStore();
+    return store.trip_members
+      .filter((m: any) => m.trip_id === tripId && (m.user_id === userId || m.id === userId))
+      .some((m: any) => ids.includes(String(m.id)) || ids.includes(String(m.user_id)));
+  } catch {
+    return false;
+  }
+}
+
 export function sanitizeReceiptUrl(rawUrl: any): string {
   if (!rawUrl || typeof rawUrl !== "string") return "";
   const trimmed = rawUrl.trim();
