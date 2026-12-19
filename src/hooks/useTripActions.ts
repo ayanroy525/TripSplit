@@ -30,6 +30,7 @@ import {
   resetStorageState,
   DEFAULT_AUTH_USER,
 } from "../utils/storage";
+import { getQueuedMutations } from "../utils/offlineSync";
 
 interface UseTripActionsProps {
   trip: Trip | null;
@@ -98,64 +99,76 @@ export function useTripActions({
       return false;
     }
 
-    try {
-      const expenseToSave: Expense = {
-        ...savedExpense,
-        id: savedExpense.id || uid("exp"),
-        tripId: trip.id,
-        updatedAt: new Date().toISOString(),
-        createdAt: savedExpense.createdAt || new Date().toISOString(),
-      };
+    const expenseToSave: Expense = {
+      ...savedExpense,
+      id: savedExpense.id || uid("exp"),
+      tripId: trip.id,
+      updatedAt: new Date().toISOString(),
+      createdAt: savedExpense.createdAt || new Date().toISOString(),
+    };
 
-      const actionText = isEdit
-        ? `updated "${expenseToSave.title}" — ${money(expenseToSave.amount, trip.currency)}`
-        : `added "${expenseToSave.title}" — ${money(expenseToSave.amount, trip.currency)}`;
+    const actionText = isEdit
+      ? `updated "${expenseToSave.title}" — ${money(expenseToSave.amount, trip.currency)}`
+      : `added "${expenseToSave.title}" — ${money(expenseToSave.amount, trip.currency)}`;
 
-      const newActivity = {
-        id: uid("act"),
-        ts: nowStr(),
-        user: currentUser.name,
-        action: isEdit ? "updated" : "added",
-        detail: actionText,
-        actorId: currentUser.id,
-      };
+    const newActivity = {
+      id: uid("act"),
+      ts: nowStr(),
+      user: currentUser.name,
+      action: isEdit ? "updated" : "added",
+      detail: actionText,
+      actorId: currentUser.id,
+    };
 
-      // Atomic write: saves expense and activity log simultaneously in 1 Postgres transaction
-      await saveExpenseAtomic(trip.id, expenseToSave, newActivity);
+    // Dedupe-safe: a repeated/retried save with the same id replaces the
+    // existing row instead of prepending a duplicate.
+    const updatedExpenses = upsertExpenseLocally(trip.expenses, expenseToSave);
+    const updatedTripObj: Trip = {
+      ...trip,
+      expenses: updatedExpenses,
+      activities: [newActivity, ...(trip.activities || [])],
+    };
 
-      // Dedupe-safe: a repeated/retried save with the same id replaces the
-      // existing row instead of prepending a duplicate.
-      const updatedExpenses = upsertExpenseLocally(trip.expenses, expenseToSave);
+    // Optimistic save: show the expense and close the form immediately, then
+    // persist in the background. A stalled request is aborted client-side and
+    // parked in the offline queue, so the button can never stay on "Saving...".
+    updateActiveTrip(updatedTripObj);
 
-      const updatedTripObj: Trip = {
-        ...trip,
-        expenses: updatedExpenses,
-        activities: [newActivity, ...(trip.activities || [])],
-      };
-      updateActiveTrip(updatedTripObj);
+    notify({
+      tripId: trip.id,
+      tripTitle: trip.title,
+      type: isEdit ? "expense_updated" : "expense_added",
+      title: isEdit ? "Expense Updated" : "New Expense Logged",
+      body: `${currentUser.name} ${actionText}`,
+      actorName: currentUser.name,
+      actorAvatarColor: currentUser.avatarColor,
+      amount: expenseToSave.amount,
+      currency: trip.currency,
+      relatedId: expenseToSave.id,
+      targetTab: "expenses",
+      selfAuthored: true,
+    });
 
-      notify({
-        tripId: trip.id,
-        tripTitle: trip.title,
-        type: isEdit ? "expense_updated" : "expense_added",
-        title: isEdit ? "Expense Updated" : "New Expense Logged",
-        body: `${currentUser.name} ${actionText}`,
-        actorName: currentUser.name,
-        actorAvatarColor: currentUser.avatarColor,
-        amount: expenseToSave.amount,
-        currency: trip.currency,
-        relatedId: expenseToSave.id,
-        targetTab: "expenses",
-        selfAuthored: true,
-      });
+    triggerConfetti();
 
-      triggerConfetti();
-      return true;
-    } catch (err: any) {
+    void saveExpenseAtomic(trip.id, expenseToSave, newActivity).catch((err: any) => {
       console.error("Failed to save expense:", err);
+      const queued = getQueuedMutations().some(
+        (m) =>
+          m.tripId === trip.id &&
+          m.type === "SAVE_EXPENSE" &&
+          m.payload?.id === expenseToSave.id
+      );
+      if (queued) {
+        showAlertToast("Saved offline — it will sync automatically when you're back online.");
+        return;
+      }
+      // Permanent rejection (permission/validation): the regular trip poll
+      // reconciles the optimistic local row with the server state.
       showAlertToast(err?.message || "Failed to save expense. Please check your network connection and try again.");
-      return false;
-    }
+    });
+
+    return true;
   };
 
   const handleDeleteExpense = async (expenseId: string) => {

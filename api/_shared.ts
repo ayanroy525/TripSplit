@@ -83,7 +83,9 @@ export let pool: Pool | null = poolConn
       max: isRemoteDatabase ? 3 : 6,
       min: 0,
       idleTimeoutMillis: isRemoteDatabase ? 10000 : 60000,
-      connectionTimeoutMillis: 15000,
+      connectionTimeoutMillis: 10000,
+      query_timeout: isRemoteDatabase ? 12000 : 0,
+      statement_timeout: isRemoteDatabase ? 10000 : false,
       keepAlive: true,
       keepAliveInitialDelayMillis: 10000,
     })

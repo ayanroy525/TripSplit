@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "./requestTimeout";
+
 export type MutationType =
   | "SAVE_TRIP_SNAPSHOT"
   | "DELETE_TRIP"
@@ -258,7 +260,7 @@ export type MutationExecutionResult =
 async function executeMutation(mutation: QueuedMutation): Promise<MutationExecutionResult> {
   const { type, tripId, payload } = mutation;
 
-  const res = await fetch(getApiUrl("/api/sync/mutation"), {
+  const res = await fetchWithTimeout(getApiUrl("/api/sync/mutation"), {
     method: "POST",
     credentials: "include",
     headers: getAuthHeaders(true),

@@ -202,14 +202,20 @@ async function insertActivityInDb(dbPool: any, tripId: string, act: any, fallbac
   );
 }
 
-async function upsertExpenseInDb(dbPool: any, tripId: string, expense: any, userId: string) {
-  if (!dbPool || !expense || !expense.id) return;
+async function upsertExpenseInDb(
+  dbPool: any,
+  tripId: string,
+  expense: any,
+  userId: string,
+  enforceOwnershipUserId?: string | null
+): Promise<boolean> {
+  if (!dbPool || !expense || !expense.id) return false;
   const participantsList =
     Array.isArray(expense.participants) && expense.participants.length > 0
       ? expense.participants
       : [expense.paidBy || expense.paid_by || userId || "traveler"];
 
-  await dbPool.query(
+  const result = await dbPool.query(
     `INSERT INTO public.expenses (
       id, trip_id, title, amount, category, date, paid_by, payers, created_by,
       method, split_type, participants, splits, split_percentages, split_shares,
@@ -243,7 +249,19 @@ async function upsertExpenseInDb(dbPool: any, tripId: string, expense: any, user
       exchange_rate = EXCLUDED.exchange_rate,
       deleted = EXCLUDED.deleted,
       updated_at = NOW()
-    WHERE public.expenses.trip_id = EXCLUDED.trip_id;`,
+    WHERE public.expenses.trip_id = EXCLUDED.trip_id
+      AND (
+        $24::text IS NULL
+        OR public.expenses.created_by = $24
+        OR public.expenses.paid_by = $24
+        OR EXISTS (
+          SELECT 1 FROM public.trip_members tm
+          WHERE tm.trip_id = public.expenses.trip_id
+            AND (tm.user_id = $24 OR tm.id = $24)
+            AND (tm.id = public.expenses.paid_by OR tm.id = public.expenses.created_by)
+        )
+      )
+    RETURNING id;`,
     [
       expense.id,
       tripId,
@@ -272,8 +290,13 @@ async function upsertExpenseInDb(dbPool: any, tripId: string, expense: any, user
         ? Number(expense.exchangeRate ?? expense.exchange_rate)
         : null,
       Boolean(expense.deleted),
+      enforceOwnershipUserId || null,
     ]
   );
+  // rowCount is 0 when the id belongs to another trip or (for participants)
+  // the conflicting row belongs to someone else — fail the request instead of
+  // silently reporting success.
+  return Number(result?.rowCount || 0) > 0;
 }
 
 async function upsertPaymentInDb(dbPool: any, tripId: string, payment: any) {
@@ -1484,7 +1507,10 @@ async function handler(req: any, res: any) {
           return sendJson(res, 400, { success: false, error: expErr });
         }
 
-        if (!isTripAdmin) {
+        // Postgres path enforces ownership inside the upsert itself
+        // (atomic check-and-write, one fewer round trip). Local-store mode
+        // keeps the explicit pre-check below.
+        if (!isTripAdmin && !dbPool) {
           const ownership = await checkExpenseOwnership(dbPool, tripId, expenseId, userId);
           if (ownership.dbError) {
             return sendJson(res, 503, { success: false, error: "Database unavailable" });
@@ -1506,9 +1532,40 @@ async function handler(req: any, res: any) {
 
         if (dbPool) {
           try {
-            await upsertExpenseInDb(dbPool, tripId, expense, userId);
+            const saved = await upsertExpenseInDb(
+              dbPool,
+              tripId,
+              expense,
+              userId,
+              isTripAdmin ? null : userId
+            );
+            if (!saved) {
+              if (!isTripAdmin) {
+                logSecurityEvent("PERMISSION_DENIED", {
+                  scope: "edit-others-expense",
+                  userId,
+                  tripId,
+                  expenseId,
+                  ip: clientIp,
+                });
+                return sendJson(res, 403, {
+                  success: false,
+                  error: "Access denied: Participants can only edit their own expenses.",
+                });
+              }
+              return sendJson(res, 409, {
+                success: false,
+                error: "Expense ID is already in use by another trip.",
+              });
+            }
             if (body?.activity) {
-              await insertActivityInDb(dbPool, tripId, body.activity, userId);
+              try {
+                await insertActivityInDb(dbPool, tripId, body.activity, userId);
+              } catch (actErr: any) {
+                // The expense itself is saved; a failed audit-log write must
+                // not tell the client the save failed (which caused retries).
+                console.warn("Activity log failed after expense save:", actErr?.message || actErr);
+              }
             }
             return sendJson(res, 200, { success: true, expenseId });
           } catch {

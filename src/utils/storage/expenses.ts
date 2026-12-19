@@ -6,6 +6,7 @@ import {
   handleApiUnauthorized,
   notifyTripMutated,
 } from "../offlineSync";
+import { fetchWithTimeout } from "../requestTimeout";
 
 async function readApiError(res: any, fallback: string): Promise<string> {
   try {
@@ -133,13 +134,15 @@ export async function saveExpenseAtomic(
 
   let res: any;
   try {
-    res = await fetch(getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/expenses`), {
+    res = await fetchWithTimeout(getApiUrl(`/api/trips/${encodeURIComponent(tripId)}/expenses`), {
       method: "POST",
       credentials: "include",
       headers: getAuthHeaders(true),
       body: JSON.stringify(payload),
     });
   } catch (err) {
+    // Includes network failures and stalled requests aborted by the timeout:
+    // park the write so it retries in the background instead of hanging the form.
     console.warn("Network error in saveExpenseAtomic, queueing offline mutation:", err);
     enqueueMutation("SAVE_EXPENSE", tripId, payload);
     throw new Error("Network error while saving expense. Please check your connection and try again.");
