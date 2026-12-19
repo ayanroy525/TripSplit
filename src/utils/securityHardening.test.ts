@@ -346,38 +346,50 @@ describe("Security Hardening Suite", () => {
 
   describe("7. Local Fallback Storage Sanitization", () => {
     it("never persists password_hash into server_store.json", () => {
-      const storeFile = path.resolve(process.cwd(), "server_store.json");
-      const currentStore = loadLocalStore();
+      const prevAllowLocal = process.env.ALLOW_LOCAL_STORE;
+      const prevNodeEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = "test";
+      process.env.ALLOW_LOCAL_STORE = "true";
 
-      const testUser: LocalUserRecord = {
-        id: "u_test_sanitize_999",
-        email: "sanitize_test@tripsplit.app",
-        name: "Sanitize Test",
-        phone: null,
-        avatar_color: "#123456",
-        password_hash: "$2b$10$superSensitivePasswordHashDoNotPersistOnDisk",
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
+      try {
+        const storeFile = path.resolve(process.cwd(), "server_store.json");
+        const currentStore = loadLocalStore();
 
-      currentStore.users.push(testUser);
-      saveLocalStore(currentStore);
+        const testUser: LocalUserRecord = {
+          id: "u_test_sanitize_999",
+          email: "sanitize_test@tripsplit.app",
+          name: "Sanitize Test",
+          phone: null,
+          avatar_color: "#123456",
+          password_hash: "$2b$10$superSensitivePasswordHashDoNotPersistOnDisk",
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
 
-      // Read raw file from disk
-      if (fs.existsSync(storeFile)) {
-        const rawFileContent = fs.readFileSync(storeFile, "utf-8");
-        expect(rawFileContent).not.toContain("$2b$10$superSensitivePasswordHashDoNotPersistOnDisk");
+        currentStore.users.push(testUser);
+        saveLocalStore(currentStore);
 
-        const parsed = JSON.parse(rawFileContent);
-        const diskUser = parsed.users.find((u: any) => u.id === "u_test_sanitize_999");
-        if (diskUser) {
-          expect(diskUser.password_hash).toBe("");
+        // Read raw file from disk
+        if (fs.existsSync(storeFile)) {
+          const rawFileContent = fs.readFileSync(storeFile, "utf-8");
+          expect(rawFileContent).not.toContain("$2b$10$superSensitivePasswordHashDoNotPersistOnDisk");
+
+          const parsed = JSON.parse(rawFileContent);
+          const diskUser = parsed.users.find((u: any) => u.id === "u_test_sanitize_999");
+          if (diskUser) {
+            expect(diskUser.password_hash).toBe("");
+          }
         }
-      }
 
-      // Cleanup
-      currentStore.users = currentStore.users.filter((u) => u.id !== "u_test_sanitize_999");
-      saveLocalStore(currentStore);
+        // Cleanup
+        currentStore.users = currentStore.users.filter((u) => u.id !== "u_test_sanitize_999");
+        saveLocalStore(currentStore);
+      } finally {
+        if (prevAllowLocal === undefined) delete process.env.ALLOW_LOCAL_STORE;
+        else process.env.ALLOW_LOCAL_STORE = prevAllowLocal;
+        if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = prevNodeEnv;
+      }
     });
   });
 
