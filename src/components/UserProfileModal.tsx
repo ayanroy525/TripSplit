@@ -103,14 +103,21 @@ export function UserProfileModal({
 
     setPhotoError(null);
     setIsProcessingPhoto(true);
+    const previousAvatarUrl = avatarUrl;
     try {
       const dataUrl = await compressAvatarImage(file);
       setAvatarUrl(dataUrl);
       if (!isEditing) {
-        await updateProfile({ avatarUrl: dataUrl });
-        flashStatus("Profile photo updated.");
+        const result = await updateProfile({ avatarUrl: dataUrl });
+        if (result.success) {
+          flashStatus("Profile photo updated.");
+        } else {
+          setAvatarUrl(previousAvatarUrl);
+          setPhotoError(result.error || "Could not save your photo. Try again.");
+        }
       }
     } catch {
+      setAvatarUrl(previousAvatarUrl);
       setPhotoError("Could not process this image. Try another photo.");
     } finally {
       setIsProcessingPhoto(false);
@@ -118,11 +125,17 @@ export function UserProfileModal({
   };
 
   const handleRemovePhoto = async () => {
+    const previousAvatarUrl = avatarUrl;
     setAvatarUrl(undefined);
     setPhotoError(null);
     if (!isEditing) {
-      await updateProfile({ avatarUrl: undefined });
-      flashStatus("Profile photo removed.");
+      const result = await updateProfile({ avatarUrl: undefined });
+      if (result.success) {
+        flashStatus("Profile photo removed.");
+      } else {
+        setAvatarUrl(previousAvatarUrl);
+        setPhotoError(result.error || "Could not remove your photo. Try again.");
+      }
     }
   };
 
@@ -130,7 +143,8 @@ export function UserProfileModal({
     e.preventDefault();
     if (!name.trim()) return;
 
-    await updateProfile({
+    setPhotoError(null);
+    const result = await updateProfile({
       name: name.trim(),
       email: email.trim(),
       phone: phone.trim() || undefined,
@@ -138,6 +152,11 @@ export function UserProfileModal({
       avatarUrl,
       bio: bio.trim() || undefined,
     });
+
+    if (!result.success) {
+      setPhotoError(result.error || "Could not save profile. Try again.");
+      return;
+    }
 
     setIsEditing(false);
     flashStatus("Profile updated.");

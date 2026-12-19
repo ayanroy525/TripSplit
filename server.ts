@@ -14,6 +14,7 @@ import {
 } from "./api/_health/_runner";
 import loginHandler from "./api/auth/login";
 import signupHandler from "./api/auth/signup";
+import profileHandler from "./api/auth/profile";
 import updatePasswordHandler from "./api/auth/update-password";
 import tripHandler from "./api/trips/[tripId]";
 import userTripsHandler from "./api/user-trips";
@@ -155,6 +156,7 @@ app.all("/api/cron/daily-check", (req, res) => cronDailyCheckHandler(req, res));
 app.all("/api/auth/login", (req, res) => loginHandler(req, res));
 app.all("/api/auth/logout", (req, res) => loginHandler(req, res));
 app.all("/api/auth/signup", (req, res) => signupHandler(req, res));
+app.all("/api/auth/profile", (req, res) => profileHandler(req, res));
 app.all("/api/auth/update-password", (req, res) => updatePasswordHandler(req, res));
 app.all("/api/auth/revoke-all-sessions", (req, res) => loginHandler(req, res));
 

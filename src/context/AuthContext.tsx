@@ -26,7 +26,7 @@ interface AuthContextType {
     currentPassword?: string
   ) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
-  updateProfile: (updatedData: Partial<UserAccount>) => Promise<void>;
+  updateProfile: (updatedData: Partial<UserAccount>) => Promise<{ success: boolean; error?: string }>;
   deleteAccount: (userId: string) => void;
   continueAsGuest: () => void;
 }
@@ -306,6 +306,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             await supabase.auth.signOut({ scope: "local" });
           } catch {}
 
+          setStoredUserAvatar(userAccount.id, userAccount.avatarUrl);
           persistUser(userAccount);
           setAccounts((prev) => [userAccount, ...prev.filter((a) => a.id !== userAccount.id)]);
 
@@ -674,12 +675,106 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Update profile
-  const updateProfile = async (updatedData: Partial<UserAccount>) => {
-    if (!currentUser) return;
+  const updateProfile = async (
+    updatedData: Partial<UserAccount>
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!currentUser) return { success: false, error: "Not signed in." };
     const updated: UserAccount = {
       ...currentUser,
       ...updatedData,
     };
+    const isGuest = updated.id.startsWith("guest_");
+    let saved = isGuest;
+    let saveError = "";
+    let allowSupabaseFallback = false;
+
+    if (!isGuest) {
+      const payload: Record<string, any> = {};
+      if ("name" in updatedData && updatedData.name !== undefined) payload.name = updatedData.name;
+      if ("phone" in updatedData) payload.phone = updatedData.phone || null;
+      if ("avatarColor" in updatedData && updatedData.avatarColor) {
+        payload.avatarColor = updatedData.avatarColor;
+      }
+      if ("avatarUrl" in updatedData) payload.avatarUrl = updatedData.avatarUrl || null;
+      if ("bio" in updatedData) payload.bio = updatedData.bio || null;
+
+      if (Object.keys(payload).length === 0) {
+        saved = true;
+      } else {
+        try {
+          const response = await fetch("/api/auth/profile", {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Requested-With": "XMLHttpRequest",
+            },
+            body: JSON.stringify(payload),
+          });
+
+          let data: any = {};
+          try {
+            data = await response.json();
+          } catch {}
+
+          if (response.ok && data?.success) {
+            saved = true;
+          } else {
+            saveError = data?.error || "Profile couldn't be saved.";
+            allowSupabaseFallback = response.status === 401 || response.status >= 500;
+          }
+        } catch (e) {
+          saveError = "Couldn't save profile. Check your connection and try again.";
+          allowSupabaseFallback = true;
+        }
+      }
+
+      if (!saved && allowSupabaseFallback) {
+        try {
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+
+          if (session?.user) {
+            if (updatedData.name || updatedData.avatarColor || updatedData.bio || updatedData.phone) {
+              await supabase.auth.updateUser({
+                data: {
+                  name: updated.name,
+                  phone: updated.phone,
+                  avatarColor: updated.avatarColor,
+                  bio: updated.bio,
+                },
+              });
+            }
+
+            const { error } = await supabase.rpc("update_my_profile", {
+              p_name: updated.name,
+              p_phone: updated.phone || null,
+              p_avatar_color: updated.avatarColor,
+              p_avatar_url: updated.avatarUrl || null,
+              p_bio: updated.bio || null,
+            });
+
+            if (!error) {
+              saved = true;
+              saveError = "";
+            } else if (!saveError) {
+              saveError = "Profile couldn't be saved.";
+            }
+          }
+        } catch (e) {
+          console.warn("Could not sync updated profile to Supabase:", e);
+        }
+      }
+    }
+
+    if (!saved) {
+      const message = saveError || "Profile couldn't be saved.";
+      setProfileToast(message);
+      setTimeout(() => setProfileToast(null), 4000);
+      return { success: false, error: message };
+    }
+
     setCurrentUser(updated);
 
     if (typeof window !== "undefined") {
@@ -689,59 +784,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setStoredUserAvatar(updated.id, updated.avatarUrl);
         }
       } catch (e) {}
-    }
 
-    try {
-      const users = getLocalRegisteredUsers();
-      const idx = users.findIndex((u) => u.id === updated.id);
-      if (idx >= 0) {
-        users[idx] = {
-          ...users[idx],
-          name: updated.name,
-          phone: updated.phone,
-          avatarColor: updated.avatarColor,
-          avatarUrl: updated.avatarUrl,
-          bio: updated.bio,
-        };
-        localStorage.setItem(LOCAL_USERS_DB_KEY, JSON.stringify(users));
-      }
-    } catch (e) {}
-
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (session?.user) {
-        if (updatedData.name || updatedData.avatarColor || updatedData.bio || updatedData.phone) {
-          await supabase.auth.updateUser({
-            data: {
-              name: updated.name,
-              phone: updated.phone,
-              avatarColor: updated.avatarColor,
-              bio: updated.bio,
-            },
-          });
+      try {
+        const users = getLocalRegisteredUsers();
+        const idx = users.findIndex((u) => u.id === updated.id);
+        if (idx >= 0) {
+          users[idx] = {
+            ...users[idx],
+            name: updated.name,
+            phone: updated.phone,
+            avatarColor: updated.avatarColor,
+            avatarUrl: updated.avatarUrl,
+            bio: updated.bio,
+          };
+          localStorage.setItem(LOCAL_USERS_DB_KEY, JSON.stringify(users));
         }
-
-        const { error } = await supabase.rpc("update_my_profile", {
-          p_name: updated.name,
-          p_phone: updated.phone || null,
-          p_avatar_color: updated.avatarColor,
-          p_avatar_url: updated.avatarUrl || null,
-          p_bio: updated.bio || null,
-        });
-
-        if (error) {
-          setProfileToast("Profile couldn't be saved.");
-          setTimeout(() => setProfileToast(null), 4000);
-        }
-      }
-    } catch (e) {
-      console.warn("Could not sync updated profile to Supabase:", e);
+      } catch (e) {}
     }
 
     setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+    return { success: true };
   };
 
   // Delete account
