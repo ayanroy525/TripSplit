@@ -19,65 +19,67 @@ html, body {
 :root {
   color-scheme: light;
 
-  --c-ink: #2A241D;
-  --c-inkSoft: #776C5C;
-  --c-paper: #F6F1E6;
-  --c-paperDark: #EFE8DA;
-  --c-card: #FFFDF8;
+  /* Midnight navy + champagne gold — a premium, trustworthy finance palette.
+     Ivory paper, ink-navy type, navy primary and a single warm gold accent. */
+  --c-ink: #15283E;
+  --c-inkSoft: #617083;
+  --c-paper: #F7F5F0;
+  --c-paperDark: #EDEAE2;
+  --c-card: #FFFFFF;
 
-  --c-marigold: #C07A1E;
-  --c-marigoldDark: #96560E;
-  --c-teal: #1F6259;
-  --c-tealSoft: rgba(31, 98, 89, 0.10);
-  --c-tealDark: #174B44;
-  --c-teal-contrast-text: #FFFDF8;
+  --c-marigold: #A96F18;
+  --c-marigoldDark: #845410;
+  --c-teal: #173A5E;
+  --c-tealSoft: rgba(23, 58, 94, 0.10);
+  --c-tealDark: #102940;
+  --c-teal-contrast-text: #FFFFFF;
 
   --c-rust: #B4432F;
   --c-rustSoft: rgba(180, 67, 47, 0.10);
   --c-positive: #2E7D52;
   --c-positiveSoft: rgba(46, 125, 82, 0.10);
-  --c-info: #3F6C8A;
-  --c-infoSoft: rgba(63, 108, 138, 0.12);
-  --c-plum: #8A4F63;
-  --c-plumSoft: rgba(138, 79, 99, 0.12);
+  --c-info: #2F6690;
+  --c-infoSoft: rgba(47, 102, 144, 0.12);
+  --c-plum: #7E4B63;
+  --c-plumSoft: rgba(126, 75, 99, 0.12);
 
-  --c-line: #E3D9C8;
-  --c-lineSoft: #EFE8DC;
+  --c-line: #DFDCD3;
+  --c-lineSoft: #EBE8E0;
 
   --c-wa-bg: #E8F3EB;
   --c-wa-text: #1E5B36;
   --c-wa-border: #3D8B5D;
   --c-wa-solid: #2E7D52;
-  --c-wa-solid-text: #FFFDF8;
+  --c-wa-solid-text: #FFFFFF;
 
-  --c-badge-yellow-bg: rgba(192, 122, 30, 0.14);
-  --c-badge-yellow-text: #855414;
-  --c-modal-overlay: rgba(35, 28, 20, 0.55);
-  --c-input-bg: #FFFDF8;
-  --c-card-unread: rgba(31, 98, 89, 0.06);
-  --c-btn-settle-bg: #1F6259;
-  --c-btn-settle-text: #FFFDF8;
-  --c-badge-brand-bg: #1F6259;
-  --c-badge-brand-text: #FFFDF8;
+  --c-badge-yellow-bg: rgba(169, 111, 24, 0.14);
+  --c-badge-yellow-text: #7A4E0D;
+  --c-modal-overlay: rgba(12, 24, 40, 0.55);
+  --c-input-bg: #FFFFFF;
+  --c-card-unread: rgba(23, 58, 94, 0.05);
+  --c-btn-settle-bg: #173A5E;
+  --c-btn-settle-text: #FFFFFF;
+  --c-badge-brand-bg: #173A5E;
+  --c-badge-brand-text: #FFFFFF;
 
-  --c-glass-header: rgba(246, 241, 230, 0.94);
-  --c-glass-border: #E3D9C8;
-  --c-card-shadow: 0 1px 2px rgba(42, 36, 29, 0.04);
+  --c-glass-header: rgba(247, 245, 240, 0.94);
+  --c-glass-border: #DFDCD3;
+  --c-card-shadow: 0 1px 2px rgba(21, 40, 62, 0.05);
   --c-hero-glow: none;
   --c-mesh-bg: none;
 
-  /* Deep pine "passport cover" hero surface */
-  --c-hero-surface: linear-gradient(140deg, #243A34 0%, #1B2C28 100%);
-  --c-hero-border: rgba(246, 241, 230, 0.14);
-  --c-hero-text: #F7F1E5;
-  --c-hero-muted: #C7BEAD;
-  --c-hero-accent: #EAB467;
-  --c-hero-success: #9FD3B0;
-  --c-hero-danger: #F0B0A0;
-  --c-hero-panel: rgba(247, 241, 229, 0.06);
-  --c-hero-panel-border: rgba(247, 241, 229, 0.12);
-  --c-hero-cta-bg: #EAB467;
-  --c-hero-cta-text: #1B2A25;
+  /* Ink-navy "passport cover" hero with gold accents */
+  --c-hero-surface: linear-gradient(140deg, #1B3F63 0%, #102940 100%);
+  --c-hero-border: rgba(255, 255, 255, 0.12);
+  --c-hero-text: #F7F6F2;
+  --c-hero-muted: #C3CEDB;
+  --c-hero-accent: #E8C47E;
+  --c-hero-success: #A9DCC0;
+  --c-hero-danger: #F2B3A4;
+  --c-hero-panel: rgba(255, 255, 255, 0.07);
+  --c-hero-panel-border: rgba(255, 255, 255, 0.13);
+  --c-hero-cta-bg: #E8C47E;
+  --c-hero-cta-text: #102940;
 
   /* Muted editorial category tints */
   --c-cat-food-bg: #F7E7DC;
@@ -112,66 +114,66 @@ html, body {
 [data-theme="dark"], .dark {
   color-scheme: dark;
 
-  /* Midnight ink: neutral charcoal surfaces, cool white type, saturated
-     pine primary. Pairs with the warm light theme via the shared hero. */
-  --c-ink: #F1F4F6;
-  --c-inkSoft: #98A2AF;
-  --c-paper: #101317;
-  --c-paperDark: #171C22;
-  --c-card: #1B2129;
+  /* Midnight navy + champagne gold. Elevated navy surfaces with a confident
+     gold primary — premium finance, never flat charcoal or washed-out mint. */
+  --c-ink: #F3F5F8;
+  --c-inkSoft: #9AA9BB;
+  --c-paper: #0B1726;
+  --c-paperDark: #102034;
+  --c-card: #152943;
 
-  --c-marigold: #E3B25F;
-  --c-marigoldDark: #C79A45;
-  --c-teal: #63BBA6;
-  --c-tealSoft: rgba(99, 187, 166, 0.13);
-  --c-tealDark: #3E8F7B;
-  --c-teal-contrast-text: #05201A;
+  --c-marigold: #D79A4C;
+  --c-marigoldDark: #D9A04F;
+  --c-teal: #E8C47E;
+  --c-tealSoft: rgba(232, 196, 126, 0.16);
+  --c-tealDark: #C9A35E;
+  --c-teal-contrast-text: #0B1726;
 
-  --c-rust: #F0937F;
-  --c-rustSoft: rgba(240, 147, 127, 0.13);
-  --c-positive: #74D1A0;
-  --c-positiveSoft: rgba(116, 209, 160, 0.13);
-  --c-info: #9CC3E5;
-  --c-infoSoft: rgba(156, 195, 229, 0.14);
-  --c-plum: #D8A7BC;
-  --c-plumSoft: rgba(216, 167, 188, 0.14);
+  --c-rust: #EF8E7E;
+  --c-rustSoft: rgba(239, 142, 126, 0.14);
+  --c-positive: #63C79A;
+  --c-positiveSoft: rgba(99, 199, 154, 0.14);
+  --c-info: #82B2DE;
+  --c-infoSoft: rgba(130, 178, 222, 0.14);
+  --c-plum: #CBA8BE;
+  --c-plumSoft: rgba(203, 168, 190, 0.14);
 
-  --c-line: rgba(255, 255, 255, 0.10);
+  --c-line: rgba(255, 255, 255, 0.11);
   --c-lineSoft: rgba(255, 255, 255, 0.06);
 
-  --c-wa-bg: rgba(63, 168, 124, 0.16);
-  --c-wa-text: #8FD6B4;
-  --c-wa-border: #3FA87C;
-  --c-wa-solid: #35946B;
-  --c-wa-solid-text: #F2F7F4;
+  --c-wa-bg: rgba(61, 139, 93, 0.18);
+  --c-wa-text: #93D6AC;
+  --c-wa-border: #4B9E70;
+  --c-wa-solid: #2E7D52;
+  --c-wa-solid-text: #FFFFFF;
 
-  --c-badge-yellow-bg: rgba(227, 178, 95, 0.15);
-  --c-badge-yellow-text: #EBC987;
-  --c-modal-overlay: rgba(4, 6, 9, 0.74);
-  --c-input-bg: #141A20;
-  --c-card-unread: rgba(99, 187, 166, 0.10);
-  --c-btn-settle-bg: #63BBA6;
-  --c-btn-settle-text: #05201A;
-  --c-badge-brand-bg: rgba(99, 187, 166, 0.16);
-  --c-badge-brand-text: #8FD0BF;
+  --c-badge-yellow-bg: rgba(215, 154, 76, 0.16);
+  --c-badge-yellow-text: #EBC185;
+  --c-modal-overlay: rgba(4, 10, 18, 0.78);
+  --c-input-bg: #0F1E31;
+  --c-card-unread: rgba(232, 196, 126, 0.07);
+  --c-btn-settle-bg: #E8C47E;
+  --c-btn-settle-text: #0B1726;
+  --c-badge-brand-bg: rgba(232, 196, 126, 0.16);
+  --c-badge-brand-text: #E8C47E;
 
-  --c-glass-header: rgba(16, 19, 23, 0.94);
-  --c-glass-border: rgba(255, 255, 255, 0.09);
-  --c-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --c-glass-header: rgba(11, 23, 38, 0.94);
+  --c-glass-border: rgba(255, 255, 255, 0.10);
+  --c-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
   --c-hero-glow: none;
   --c-mesh-bg: none;
 
-  --c-hero-surface: linear-gradient(140deg, #1D2B25 0%, #121D18 100%);
-  --c-hero-border: rgba(255, 255, 255, 0.10);
-  --c-hero-text: #F2F4F1;
-  --c-hero-muted: #ACB5AC;
-  --c-hero-accent: #E3B25F;
-  --c-hero-success: #8FD6B4;
-  --c-hero-danger: #F0A794;
-  --c-hero-panel: rgba(255, 255, 255, 0.06);
-  --c-hero-panel-border: rgba(255, 255, 255, 0.11);
-  --c-hero-cta-bg: #E3B25F;
-  --c-hero-cta-text: #221A08;
+  --c-hero-surface: linear-gradient(140deg, #1E4268 0%, #102842 100%);
+  --c-hero-border: rgba(255, 255, 255, 0.12);
+  --c-hero-text: #F7F6F2;
+  --c-hero-muted: #C3CEDB;
+  --c-hero-accent: #E8C47E;
+  --c-hero-success: #A9DCC0;
+  --c-hero-danger: #F2B3A4;
+  --c-hero-panel: rgba(255, 255, 255, 0.07);
+  --c-hero-panel-border: rgba(255, 255, 255, 0.13);
+  --c-hero-cta-bg: #E8C47E;
+  --c-hero-cta-text: #102940;
 
   --c-cat-food-bg: rgba(224, 138, 105, 0.16);
   --c-cat-food-text: #EFB596;
@@ -194,13 +196,14 @@ html, body {
   --c-cat-entertainment-bg: rgba(202, 126, 138, 0.16);
   --c-cat-entertainment-text: #E4B0B8;
   --c-cat-entertainment-color: #CA7E8A;
-  --c-cat-essentials-bg: rgba(99, 187, 166, 0.16);
-  --c-cat-essentials-text: #9AD6C6;
-  --c-cat-essentials-color: #63BBA6;
+  --c-cat-essentials-bg: rgba(156, 199, 192, 0.14);
+  --c-cat-essentials-text: #B8D8D3;
+  --c-cat-essentials-color: #9CC7C0;
   --c-cat-other-bg: rgba(176, 163, 144, 0.16);
   --c-cat-other-text: #CCC0AD;
   --c-cat-other-color: #AFA392;
 }
+
 body {
   background-color: var(--c-paper);
   background-image: var(--c-mesh-bg);

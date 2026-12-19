@@ -83,9 +83,24 @@ export function Avatar({
 export function RoleBadge({ role }: { role: Role | string }) {
   const norm = normalizeRole(role);
   const map = {
-    admin: { icon: Shield, label: "Admin", bg: "#8A5210", color: "#FFF9EE" },
-    participant: { icon: UserCircle2, label: "Participant", bg: "#1F6259", color: "#F4F9F7" },
-    viewer: { icon: Eye, label: "Viewer", bg: "#6E6558", color: "#FBF7EF" },
+    admin: {
+      icon: Shield,
+      label: "Admin",
+      bg: "var(--c-marigoldDark, #845410)",
+      color: "var(--c-teal-contrast-text, #FFFFFF)",
+    },
+    participant: {
+      icon: UserCircle2,
+      label: "Participant",
+      bg: "var(--c-teal, #173A5E)",
+      color: "var(--c-teal-contrast-text, #FFFFFF)",
+    },
+    viewer: {
+      icon: Eye,
+      label: "Viewer",
+      bg: "var(--c-inkSoft, #617083)",
+      color: "var(--c-paper, #F7F5F0)",
+    },
   };
   const cfg = map[norm] || map.participant;
   const Icon = cfg.icon;
