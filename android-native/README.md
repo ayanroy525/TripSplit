@@ -37,6 +37,10 @@ policy risk on Google Play.
 
 - `versionCode 6` — first native release: real native screens replacing the
   WebView shell, on-device balance engine, app lock, App Links.
+- `versionCode 7` — security hardening: fail-closed checks and restricted
+  WebView/shell cleanup.
+- `versionCode 8` — optimistic expense save (instant UI, background POST with
+  rollback on failure, silent refresh without a loading screen).
 
 ## Build
 

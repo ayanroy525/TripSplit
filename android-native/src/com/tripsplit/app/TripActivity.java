@@ -78,6 +78,7 @@ public class TripActivity extends Activity {
     private JSONArray members = new JSONArray();
     private JSONArray expenses = new JSONArray();
     private JSONArray payments = new JSONArray();
+    private int pendingExpenseSaves = 0;
 
     @Override
     protected void onResume() {
@@ -214,8 +215,18 @@ public class TripActivity extends Activity {
     }
 
     private void loadTrip() {
-        subtitleView.setText("Loading...");
-        renderLoading("Loading trip...");
+        loadTrip(true);
+    }
+
+    private void updateTripSummary() {
+        subtitleView.setText(members.length() + " members · " + expenses.length() + " expenses · " + currency());
+    }
+
+    private void loadTrip(final boolean showLoading) {
+        if (showLoading) {
+            subtitleView.setText("Loading...");
+            renderLoading("Loading trip...");
+        }
         Task.run(new Task.Work<JSONObject>() {
             @Override public JSONObject run() throws Exception {
                 Net.Response res = net.get("/api/trips/" + encode(tripId));
@@ -240,12 +251,16 @@ public class TripActivity extends Activity {
                 if (payments == null) payments = new JSONArray();
                 tripName = firstNonEmpty(trip.optString("title", null), trip.optString("name", null), tripName);
                 titleView.setText(tripName);
-                String currency = trip.optString("currency", "INR");
-                subtitleView.setText(members.length() + " members · " + expenses.length() + " expenses · " + currency);
+                updateTripSummary();
                 renderActiveTab();
             }
             @Override public void onError(String message) {
                 if (UNAUTHORIZED.equals(message)) { handleUnauthorized(); return; }
+                if (!showLoading) {
+                    // Background refresh after an optimistic save: keep the
+                    // current screen instead of wiping it with an error page.
+                    return;
+                }
                 subtitleView.setText("Could not load trip");
                 contentHost.removeAllViews();
                 contentHost.addView(UI.label(TripActivity.this, "Error: " + message));
@@ -849,47 +864,67 @@ public class TripActivity extends Activity {
     private void submitExpense(final String title, final double amount, final String category,
                                final String date, final String paidBy, final String splitType,
                                final List<String> participantIds, final String notes) {
-        subtitleView.setText("Saving expense...");
+        final String expId = "exp_" + UUID.randomUUID().toString();
+        final JSONObject expense = new JSONObject();
+        try {
+            // Fields per API: title, amount, category, date, paidBy, participants, splits,
+            // splitType, method, currency, notes.
+            expense.put("id", expId);
+            expense.put("title", title);
+            expense.put("amount", amount);
+            if (category.length() > 0) expense.put("category", category);
+            if (date.length() > 0) expense.put("date", date);
+            expense.put("paidBy", paidBy);
+            expense.put("splitType", splitType);
+            expense.put("method", splitType); // server accepts method/splitType
+            expense.put("currency", currency());
+            if (notes.length() > 0) expense.put("notes", notes);
+
+            JSONArray parts = new JSONArray();
+            for (int i = 0; i < participantIds.size(); i++) parts.put(participantIds.get(i));
+            expense.put("participants", parts);
+
+            // Compute equal splits client-side (exact 2dp) so the API/balances see them.
+            // For non-equal types we still send equal splits as a safe default (user can
+            // edit on web for complex splits); amount/splitType are preserved.
+            JSONObject splits = new JSONObject();
+            double base = Math.floor((amount / participantIds.size()) * 100.0) / 100.0;
+            double distributed = 0;
+            for (int i = 0; i < participantIds.size(); i++) {
+                double share = (i == participantIds.size() - 1)
+                        ? Math.round((amount - distributed) * 100.0) / 100.0
+                        : base;
+                distributed += share;
+                splits.put(participantIds.get(i), share);
+            }
+            expense.put("splits", splits);
+        } catch (Exception e) {
+            UI.toast(this, "Could not prepare expense: " + e.getMessage());
+            return;
+        }
+
+        // Optimistic save: show the new expense and updated balances immediately,
+        // then persist in the background. The dialog is already closed, so saving
+        // never blocks the screen on a slow network.
+        JSONArray optimistic = new JSONArray();
+        optimistic.put(expense);
+        for (int i = 0; i < expenses.length(); i++) {
+            JSONObject existing = expenses.optJSONObject(i);
+            if (existing == null || expId.equals(existing.optString("id", ""))) continue;
+            optimistic.put(existing);
+        }
+        expenses = optimistic;
+        pendingExpenseSaves++;
+        updateTripSummary();
+        renderActiveTab();
+
         Task.run(new Task.Work<Void>() {
             @Override public Void run() throws Exception {
-                // POST /api/trips/:tripId/expenses body.expense.id required.
-                // Fields per API: title, amount, category, date, paidBy, participants, splits,
-                // splitType, method, currency, notes.
-                JSONObject expense = new JSONObject();
-                String expId = "exp_" + UUID.randomUUID().toString();
-                expense.put("id", expId);
-                expense.put("title", title);
-                expense.put("amount", amount);
-                if (category.length() > 0) expense.put("category", category);
-                if (date.length() > 0) expense.put("date", date);
-                expense.put("paidBy", paidBy);
-                expense.put("splitType", splitType);
-                expense.put("method", splitType); // server accepts method/splitType
-                expense.put("currency", currency());
-                if (notes.length() > 0) expense.put("notes", notes);
-
-                JSONArray parts = new JSONArray();
-                for (int i = 0; i < participantIds.size(); i++) parts.put(participantIds.get(i));
-                expense.put("participants", parts);
-
-                // Compute equal splits client-side (exact 2dp) so the API/balances see them.
-                // For non-equal types we still send equal splits as a safe default (user can
-                // edit on web for complex splits); amount/splitType are preserved.
-                JSONObject splits = new JSONObject();
-                double base = Math.floor((amount / participantIds.size()) * 100.0) / 100.0;
-                double distributed = 0;
-                for (int i = 0; i < participantIds.size(); i++) {
-                    double share = (i == participantIds.size() - 1)
-                            ? Math.round((amount - distributed) * 100.0) / 100.0
-                            : base;
-                    distributed += share;
-                    splits.put(participantIds.get(i), share);
-                }
-                expense.put("splits", splits);
-
+                // POST /api/trips/:tripId/expenses (body.expense.id required).
                 JSONObject body = new JSONObject();
                 body.put("expense", expense);
                 Net.Response res = net.post("/api/trips/" + encode(tripId) + "/expenses", body);
+                if (res.status == 401) throw new RuntimeException(UNAUTHORIZED);
                 if (!res.ok()) throw new RuntimeException(res.message());
                 JSONObject r = res.json();
                 if (!r.optBoolean("success", false)) throw new RuntimeException(r.optString("error", res.message()));
@@ -897,11 +932,24 @@ public class TripActivity extends Activity {
             }
         }, new Task.Done<Void>() {
             @Override public void onResult(Void value) {
+                pendingExpenseSaves = Math.max(0, pendingExpenseSaves - 1);
                 UI.toast(TripActivity.this, "Expense added");
-                loadTrip();
+                // Silent refresh (no loading screen) once all in-flight saves finish.
+                if (pendingExpenseSaves == 0) loadTrip(false);
             }
             @Override public void onError(String message) {
-                subtitleView.setText("Expense save failed");
+                pendingExpenseSaves = Math.max(0, pendingExpenseSaves - 1);
+                if (UNAUTHORIZED.equals(message)) { handleUnauthorized(); return; }
+                // Roll back the optimistic row so the list matches the server.
+                JSONArray rolledBack = new JSONArray();
+                for (int i = 0; i < expenses.length(); i++) {
+                    JSONObject existing = expenses.optJSONObject(i);
+                    if (existing == null || expId.equals(existing.optString("id", ""))) continue;
+                    rolledBack.put(existing);
+                }
+                expenses = rolledBack;
+                updateTripSummary();
+                renderActiveTab();
                 UI.toast(TripActivity.this, "Expense save failed: " + message);
             }
         });

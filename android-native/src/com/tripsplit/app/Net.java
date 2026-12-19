@@ -107,7 +107,7 @@ final class Net {
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod(method);
             connection.setConnectTimeout(15000);
-            connection.setReadTimeout(20000);
+            connection.setReadTimeout(30000);
             connection.setUseCaches(false);
             connection.setInstanceFollowRedirects(true);
             connection.setRequestProperty("Accept", "application/json");
