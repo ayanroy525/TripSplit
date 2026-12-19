@@ -2,6 +2,7 @@ package com.tripsplit.app;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -9,9 +10,13 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import java.util.Locale;
 
 /** Programmatic view helpers: no XML layouts, no AndroidX, one small APK. */
 final class UI {
@@ -47,6 +52,45 @@ final class UI {
 
     static LinearLayout.LayoutParams params(int height) {
         return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, height);
+    }
+
+    /**
+     * Circular profile photo with an initials fallback. Shows the member's
+     * uploaded photo when {@code avatarUrl} loads, otherwise the colored initial.
+     */
+    static FrameLayout avatar(Context context, String name, String avatarColor, String avatarUrl, int sizeDp) {
+        int size = dp(context, sizeDp);
+        FrameLayout container = new FrameLayout(context);
+        container.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        int color;
+        try {
+            color = avatarColor == null || avatarColor.trim().isEmpty()
+                    ? ACCENT
+                    : Color.parseColor(avatarColor.trim());
+        } catch (IllegalArgumentException e) {
+            color = ACCENT;
+        }
+        circle.setColor(color);
+        container.setBackground(circle);
+
+        String display = name == null ? "" : name.trim();
+        String initial = display.isEmpty() ? "?" : display.substring(0, 1).toUpperCase(Locale.US);
+        TextView initials = text(context, initial, Math.max(11f, sizeDp * 0.4f), 0xFFFFFFFF);
+        initials.setTypeface(null, android.graphics.Typeface.BOLD);
+        initials.setGravity(Gravity.CENTER);
+        container.addView(initials, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        ImageView photo = new ImageView(context);
+        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        photo.setVisibility(ImageView.GONE);
+        container.addView(photo, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        Avatars.bind(photo, avatarUrl);
+        return container;
     }
 
     static View gap(Context context, int dp) {

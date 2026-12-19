@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
     private Button refreshBtn;
 
     // Profile UI.
+    private FrameLayout profileAvatarHost;
     private TextView profileNameText;
     private TextView profileEmailText;
 
@@ -229,12 +230,21 @@ public class MainActivity extends Activity {
         LinearLayout card = UI.card(this);
         card.addView(UI.subheading(this, "Profile"));
         card.addView(UI.gap(this, 8));
-        card.addView(UI.label(this, "Signed in as"));
+        LinearLayout identity = UI.row(this);
+        profileAvatarHost = new FrameLayout(this);
+        identity.addView(profileAvatarHost);
+        LinearLayout identityText = UI.column(this);
+        identityText.addView(UI.label(this, "Signed in as"));
         profileNameText = UI.text(this, "", 16, UI.TEXT);
         profileNameText.setTypeface(null, Typeface.BOLD);
         profileEmailText = UI.text(this, "", 14, UI.MUTED);
-        card.addView(profileNameText);
-        card.addView(profileEmailText);
+        identityText.addView(profileNameText);
+        identityText.addView(profileEmailText);
+        LinearLayout.LayoutParams identityTextLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        identityTextLp.leftMargin = UI.dp(this, 12);
+        identity.addView(identityText, identityTextLp);
+        card.addView(identity);
         profilePanel.addView(card);
 
         LinearLayout securityCard = UI.card(this);
@@ -425,10 +435,22 @@ public class MainActivity extends Activity {
         SharedPreferences sp = getSharedPreferences(SESSION_PREFS, Context.MODE_PRIVATE);
         String name = sp.getString("name", "");
         String email = sp.getString("email", "");
+        String avatarUrl = sp.getString("avatarUrl", "");
+        if (avatarUrl == null || avatarUrl.trim().isEmpty()) {
+            avatarUrl = sp.getString("avatar_url", "");
+        }
+        String avatarColor = sp.getString("avatarColor", "");
+        if (avatarColor == null || avatarColor.trim().isEmpty()) {
+            avatarColor = sp.getString("avatar_color", "");
+        }
         if (name == null || name.trim().isEmpty()) name = "Traveler";
         if (email == null || email.trim().isEmpty()) email = "Not available";
         profileNameText.setText(name);
         profileEmailText.setText(email);
+        if (profileAvatarHost != null) {
+            profileAvatarHost.removeAllViews();
+            profileAvatarHost.addView(UI.avatar(this, name, avatarColor, avatarUrl, 56));
+        }
     }
 
     private void goToLogin() {

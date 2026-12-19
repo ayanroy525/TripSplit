@@ -20,6 +20,8 @@ final class Session {
     static final String KEY_ID = "id";
     static final String KEY_EMAIL = "email";
     static final String KEY_NAME = "name";
+    static final String KEY_AVATAR_URL = "avatarUrl";
+    static final String KEY_AVATAR_COLOR = "avatarColor";
 
     private Session() {
     }
@@ -31,6 +33,8 @@ final class Session {
                 .putString(KEY_ID, opt(user, "id"))
                 .putString(KEY_EMAIL, opt(user, "email"))
                 .putString(KEY_NAME, opt(user, "name"))
+                .putString(KEY_AVATAR_URL, optAny(user, "avatarUrl", "avatar_url"))
+                .putString(KEY_AVATAR_COLOR, optAny(user, "avatarColor", "avatar_color"))
                 .apply();
     }
 
@@ -50,6 +54,14 @@ final class Session {
         return get(context, KEY_NAME);
     }
 
+    static String avatarUrl(Context context) {
+        return get(context, KEY_AVATAR_URL);
+    }
+
+    static String avatarColor(Context context) {
+        return get(context, KEY_AVATAR_COLOR);
+    }
+
     static boolean hasUser(Context context) {
         String id = id(context);
         String email = email(context);
@@ -63,5 +75,11 @@ final class Session {
     private static String opt(JSONObject user, String key) {
         String value = user.optString(key, "");
         return value == null ? "" : value.trim();
+    }
+
+    private static String optAny(JSONObject user, String camelKey, String snakeKey) {
+        String value = opt(user, camelKey);
+        if (value.isEmpty()) value = opt(user, snakeKey);
+        return value;
     }
 }

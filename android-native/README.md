@@ -41,6 +41,9 @@ policy risk on Google Play.
   WebView/shell cleanup.
 - `versionCode 8` — optimistic expense save (instant UI, background POST with
   rollback on failure, silent refresh without a loading screen).
+- `versionCode 9` — profile photos: member lists, balances, expense payer rows
+  and the profile tab render each linked member's uploaded photo (base64 data
+  URL or https), with initials fallback when absent.
 
 ## Build
 

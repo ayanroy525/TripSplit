@@ -319,6 +319,10 @@ public class TripActivity extends Activity {
                 if (net == null) net = 0L;
                 LinearLayout card = UI.card(this);
                 LinearLayout row = UI.row(this);
+                LinearLayout.LayoutParams avatarLp = new LinearLayout.LayoutParams(
+                        UI.dp(this, 36), UI.dp(this, 36));
+                avatarLp.rightMargin = UI.dp(this, 10);
+                row.addView(UI.avatar(this, name, memberAvatarColor(m), memberAvatarUrl(m), 36), avatarLp);
                 TextView nameTv = UI.text(this, name, 15, UI.TEXT);
                 LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
                 row.addView(nameTv, nameLp);
@@ -509,7 +513,19 @@ public class TripActivity extends Activity {
             final String userId = m.optString("userId", m.optString("user_id", ""));
 
             LinearLayout card = UI.card(this);
-            card.addView(UI.text(this, name, 16, UI.TEXT));
+            LinearLayout headerRow = UI.row(this);
+            LinearLayout.LayoutParams memberAvatarLp = new LinearLayout.LayoutParams(
+                    UI.dp(this, 44), UI.dp(this, 44));
+            memberAvatarLp.rightMargin = UI.dp(this, 12);
+            headerRow.addView(
+                    UI.avatar(this, name, memberAvatarColor(m), memberAvatarUrl(m), 44),
+                    memberAvatarLp);
+            TextView memberName = UI.text(this, name, 16, UI.TEXT);
+            memberName.setTypeface(null, android.graphics.Typeface.BOLD);
+            headerRow.addView(memberName, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            card.addView(headerRow);
+            card.addView(UI.gap(this, 6));
             card.addView(UI.label(this, "Role: " + role + (status.isEmpty() ? "" : " · " + status)));
             if (!email.isEmpty()) card.addView(UI.label(this, "Email: " + email));
             if (!phone.isEmpty()) card.addView(UI.label(this, "Phone: " + phone));
@@ -731,7 +747,20 @@ public class TripActivity extends Activity {
             LinearLayout card = UI.card(this);
             card.addView(UI.text(this, title, 16, UI.TEXT));
             card.addView(UI.label(this, Balances.money(Math.round(amount * 100), expCurrency) + (category.isEmpty() ? "" : " · " + category)));
-            card.addView(UI.label(this, "Paid by " + paidByName + (date.isEmpty() ? "" : " · " + shortDate(date))));
+            LinearLayout paidRow = UI.row(this);
+            JSONObject payer = findMember(paidBy);
+            if (payer != null) {
+                String payerName = safeString(payer, "name");
+                if (payerName.isEmpty()) payerName = paidByName;
+                LinearLayout.LayoutParams payerAvatarLp = new LinearLayout.LayoutParams(
+                        UI.dp(this, 24), UI.dp(this, 24));
+                payerAvatarLp.rightMargin = UI.dp(this, 6);
+                paidRow.addView(
+                        UI.avatar(this, payerName, memberAvatarColor(payer), memberAvatarUrl(payer), 24),
+                        payerAvatarLp);
+            }
+            paidRow.addView(UI.label(this, "Paid by " + paidByName + (date.isEmpty() ? "" : " · " + shortDate(date))));
+            card.addView(paidRow);
             card.addView(UI.label(this, "Split: " + splitType + " · " + summarizeSplit(e)));
 
             contentHost.addView(UI.gap(this, 4));
@@ -1122,6 +1151,39 @@ public class TripActivity extends Activity {
             if (values[i] != null && values[i].trim().length() > 0) return values[i].trim();
         }
         return "";
+    }
+
+    private static String safeString(JSONObject obj, String key) {
+        if (obj == null || obj.isNull(key)) return "";
+        String value = obj.optString(key, "");
+        return value == null ? "" : value.trim();
+    }
+
+    private static String memberAvatarUrl(JSONObject member) {
+        return firstNonEmpty(safeString(member, "avatarUrl"), safeString(member, "avatar_url"));
+    }
+
+    private static String memberAvatarColor(JSONObject member) {
+        return firstNonEmpty(safeString(member, "avatarColor"), safeString(member, "avatar_color"));
+    }
+
+    private JSONObject findMember(String idOrName) {
+        if (idOrName == null || idOrName.trim().isEmpty()) return null;
+        String needle = idOrName.trim();
+        for (int i = 0; i < members.length(); i++) {
+            JSONObject m = members.optJSONObject(i);
+            if (m == null) continue;
+            if (needle.equals(safeString(m, "id"))
+                    || needle.equals(safeString(m, "userId"))
+                    || needle.equals(safeString(m, "user_id"))) {
+                return m;
+            }
+        }
+        for (int i = 0; i < members.length(); i++) {
+            JSONObject m = members.optJSONObject(i);
+            if (m != null && needle.equals(safeString(m, "name"))) return m;
+        }
+        return null;
     }
 
     /** URL-encode a path segment (minimal; preserves UUID-safe chars). */
