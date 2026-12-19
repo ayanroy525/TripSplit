@@ -83,9 +83,9 @@ export function Avatar({
 export function RoleBadge({ role }: { role: Role | string }) {
   const norm = normalizeRole(role);
   const map = {
-    admin: { icon: Shield, label: "Admin", bg: C.marigoldDark },
-    participant: { icon: UserCircle2, label: "Participant", bg: C.teal },
-    viewer: { icon: Eye, label: "Viewer", bg: C.inkSoft },
+    admin: { icon: Shield, label: "Admin", bg: "#8A5210", color: "#FFF9EE" },
+    participant: { icon: UserCircle2, label: "Participant", bg: "#1F6259", color: "#F4F9F7" },
+    viewer: { icon: Eye, label: "Viewer", bg: "#6E6558", color: "#FBF7EF" },
   };
   const cfg = map[norm] || map.participant;
   const Icon = cfg.icon;
@@ -100,7 +100,7 @@ export function RoleBadge({ role }: { role: Role | string }) {
         fontWeight: 700,
         letterSpacing: "0.02em",
         textTransform: "uppercase",
-        color: "#ffffff",
+        color: cfg.color,
         background: cfg.bg,
         borderRadius: 999,
         padding: "2px 8px",
@@ -134,8 +134,8 @@ export function CategoryBadge({
         fontSize: size === "sm" ? 11.5 : 12.5,
         fontWeight: 700,
         color: meta.text || meta.color,
-        background: meta.bg || `${meta.color}15`,
-        border: `1px solid ${meta.color}35`,
+        background: meta.bg || `color-mix(in srgb, ${meta.color} 14%, transparent)`,
+        border: `1px solid color-mix(in srgb, ${meta.color} 32%, transparent)`,
         borderRadius: 999,
         padding: size === "sm" ? "2px 8px" : "4px 10px",
         whiteSpace: "nowrap",
@@ -184,9 +184,9 @@ export function Switch({
           width: 20,
           height: 20,
           borderRadius: "50%",
-          background: "#ffffff",
+          background: "#FFFDF8",
           transition: "left .18s ease",
-          boxShadow: "0 1px 3px rgba(0,0,0,0.2)",
+          boxShadow: "0 1px 3px rgba(42, 36, 29, 0.22)",
         }}
       />
     </button>
@@ -227,8 +227,8 @@ export function Pill({
         background: active ? activeBg : "var(--c-card, #FFFFFF)",
         color: active
           ? isInk
-            ? "var(--c-paper, #F8F9FA)"
-            : "#ffffff"
+            ? "var(--c-paper, #F6F1E6)"
+            : "var(--c-teal-contrast-text, #FFFDF8)"
           : C.ink,
         cursor: "pointer",
         whiteSpace: "nowrap",
@@ -236,7 +236,7 @@ export function Pill({
         display: "inline-flex",
         alignItems: "center",
         gap: 6,
-        boxShadow: active ? "0 2px 8px rgba(15, 107, 101, 0.2)" : "none",
+        boxShadow: active ? "0 2px 8px rgba(42, 36, 29, 0.14)" : "none",
       }}
     >
       {children}
@@ -267,8 +267,8 @@ export function TicketCard({
         border: `1px solid ${highlight ? C.teal : C.line}`,
         borderRadius: 16,
         boxShadow: highlight
-          ? "0 2px 8px rgba(15, 118, 110, 0.08)"
-          : "0 1px 2px rgba(0, 0, 0, 0.03)",
+          ? "0 2px 8px rgba(31, 98, 89, 0.10)"
+          : "0 1px 2px rgba(42, 36, 29, 0.04)",
         overflow: "hidden",
         transition: "border-color .15s, box-shadow .15s",
         ...style,
@@ -298,7 +298,7 @@ export function ModalShell({
         position: "fixed",
         inset: 0,
         background: C.modalOverlay,
-        backdropFilter: "blur(4px)",
+        backdropFilter: "blur(2px)",
         zIndex: 50,
         display: "flex",
         alignItems: "center",
@@ -317,7 +317,7 @@ export function ModalShell({
           display: "flex",
           flexDirection: "column",
           borderRadius: 20,
-          boxShadow: "0 20px 50px rgba(0, 0, 0, 0.25)",
+          boxShadow: "0 20px 50px rgba(24, 19, 13, 0.28)",
           border: `1px solid ${C.line}`,
           overflow: "hidden",
           animation: "modalSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
@@ -406,7 +406,7 @@ export function BottomSheet({
         position: "fixed",
         inset: 0,
         background: C.modalOverlay,
-        backdropFilter: "blur(4px)",
+        backdropFilter: "blur(2px)",
         zIndex: 50,
         display: "flex",
         alignItems: "flex-end",
@@ -425,7 +425,7 @@ export function BottomSheet({
           flexDirection: "column",
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
-          boxShadow: "0 -10px 40px rgba(0, 0, 0, 0.2)",
+          boxShadow: "0 -10px 40px rgba(24, 19, 13, 0.22)",
           border: `1px solid ${C.line}`,
           borderBottom: "none",
           overflow: "hidden",

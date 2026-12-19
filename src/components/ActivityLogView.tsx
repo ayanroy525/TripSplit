@@ -35,7 +35,7 @@ export function ActivityLogView({ activities, members }: ActivityLogViewProps) {
     if (action.includes("deleted")) return <Trash2 size={14} color={C.rust} />;
     if (action.includes("updated") || action.includes("edited"))
       return <Edit3 size={14} color={C.marigoldDark} />;
-    if (action.includes("member")) return <UserPlus size={14} color="#7B5EA7" />;
+    if (action.includes("member")) return <UserPlus size={14} color={C.plum} />;
     return <Clock size={14} color={C.inkSoft} />;
   };
 
@@ -77,7 +77,7 @@ export function ActivityLogView({ activities, members }: ActivityLogViewProps) {
                 borderRadius: 12,
               }}
             >
-              <Zap size={11} color="#F59E0B" />
+              <Zap size={11} color={C.marigold} />
               Virtualized ({filteredActivities.length})
             </span>
           )}

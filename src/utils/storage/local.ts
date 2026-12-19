@@ -212,7 +212,7 @@ export function createCleanInitialTrip(user: {
     userId: user.id,
     name: user.name || "Traveler",
     role: "admin",
-    avatarColor: user.avatarColor || "#0F6B65",
+    avatarColor: user.avatarColor || "#1F6259",
     phone: user.phone,
     email: user.email,
     joinedAt: new Date().toISOString(),
@@ -257,7 +257,7 @@ export const DEFAULT_AUTH_USER: UserAccount = {
   id: "user_default",
   name: "Traveler",
   email: "traveler@splittrip.local",
-  avatarColor: "#0F6B65",
+  avatarColor: "#1F6259",
   createdAt: new Date().toISOString(),
 };
 

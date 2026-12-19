@@ -11,82 +11,193 @@ html, body {
   width: 100%;
 }
 
+/* ---------------------------------------------------------------------------
+   TripSplit palette — warm travel-journal system
+   Paper, ink, deep pine and marigold. Every surface in the app should read
+   from these tokens so light and dark stay in the same family.
+   --------------------------------------------------------------------------- */
 :root {
-  --c-ink: #0F172A;
-  --c-inkSoft: #64748B;
-  --c-paper: #F7F8FA;
-  --c-paperDark: #EEF1F5;
-  --c-card: #FFFFFF;
-  --c-marigold: #D97706;
-  --c-marigoldDark: #B45309;
-  --c-teal: #0F766E;
-  --c-tealSoft: rgba(15, 118, 110, 0.09);
-  --c-tealDark: #115E59;
-  --c-rust: #DC2626;
-  --c-rustSoft: rgba(220, 38, 38, 0.08);
-  --c-positive: #15803D;
-  --c-positiveSoft: rgba(21, 128, 61, 0.08);
-  --c-line: #E2E8F0;
-  --c-lineSoft: #F1F5F9;
-  --c-wa-bg: #DCFCE7;
-  --c-wa-text: #14532D;
-  --c-wa-border: #22C55E;
-  --c-badge-yellow-bg: rgba(217, 119, 6, 0.12);
-  --c-badge-yellow-text: #92400E;
-  --c-modal-overlay: rgba(15, 23, 42, 0.5);
-  --c-input-bg: #FFFFFF;
-  --c-card-unread: rgba(15, 118, 110, 0.06);
-  --c-btn-settle-bg: #0F766E;
-  --c-btn-settle-text: #FFFFFF;
-  --c-teal-contrast-text: #FFFFFF;
-  --c-badge-brand-bg: #0F766E;
-  --c-badge-brand-text: #FFFFFF;
-  --c-glass-header: rgba(247, 248, 250, 0.9);
-  --c-glass-border: #E2E8F0;
-  --c-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  color-scheme: light;
+
+  --c-ink: #2A241D;
+  --c-inkSoft: #776C5C;
+  --c-paper: #F6F1E6;
+  --c-paperDark: #EFE8DA;
+  --c-card: #FFFDF8;
+
+  --c-marigold: #C07A1E;
+  --c-marigoldDark: #96560E;
+  --c-teal: #1F6259;
+  --c-tealSoft: rgba(31, 98, 89, 0.10);
+  --c-tealDark: #174B44;
+  --c-teal-contrast-text: #FFFDF8;
+
+  --c-rust: #B4432F;
+  --c-rustSoft: rgba(180, 67, 47, 0.10);
+  --c-positive: #2E7D52;
+  --c-positiveSoft: rgba(46, 125, 82, 0.10);
+  --c-info: #3F6C8A;
+  --c-infoSoft: rgba(63, 108, 138, 0.12);
+  --c-plum: #8A4F63;
+  --c-plumSoft: rgba(138, 79, 99, 0.12);
+
+  --c-line: #E3D9C8;
+  --c-lineSoft: #EFE8DC;
+
+  --c-wa-bg: #E8F3EB;
+  --c-wa-text: #1E5B36;
+  --c-wa-border: #3D8B5D;
+  --c-wa-solid: #2E7D52;
+  --c-wa-solid-text: #FFFDF8;
+
+  --c-badge-yellow-bg: rgba(192, 122, 30, 0.14);
+  --c-badge-yellow-text: #855414;
+  --c-modal-overlay: rgba(35, 28, 20, 0.55);
+  --c-input-bg: #FFFDF8;
+  --c-card-unread: rgba(31, 98, 89, 0.06);
+  --c-btn-settle-bg: #1F6259;
+  --c-btn-settle-text: #FFFDF8;
+  --c-badge-brand-bg: #1F6259;
+  --c-badge-brand-text: #FFFDF8;
+
+  --c-glass-header: rgba(246, 241, 230, 0.94);
+  --c-glass-border: #E3D9C8;
+  --c-card-shadow: 0 1px 2px rgba(42, 36, 29, 0.04);
   --c-hero-glow: none;
-  --c-hero-surface: linear-gradient(145deg, #0F172A 0%, #132A2E 100%);
-  --c-hero-border: rgba(148, 163, 184, 0.18);
   --c-mesh-bg: none;
+
+  /* Deep pine "passport cover" hero surface */
+  --c-hero-surface: linear-gradient(140deg, #243A34 0%, #1B2C28 100%);
+  --c-hero-border: rgba(246, 241, 230, 0.14);
+  --c-hero-text: #F7F1E5;
+  --c-hero-muted: #C7BEAD;
+  --c-hero-accent: #EAB467;
+  --c-hero-success: #9FD3B0;
+  --c-hero-danger: #F0B0A0;
+  --c-hero-panel: rgba(247, 241, 229, 0.06);
+  --c-hero-panel-border: rgba(247, 241, 229, 0.12);
+  --c-hero-cta-bg: #EAB467;
+  --c-hero-cta-text: #1B2A25;
+
+  /* Muted editorial category tints */
+  --c-cat-food-bg: #F7E7DC;
+  --c-cat-food-text: #874122;
+  --c-cat-food-color: #B5562F;
+  --c-cat-accommodation-bg: #F3E6EA;
+  --c-cat-accommodation-text: #6E3A4E;
+  --c-cat-accommodation-color: #8A4F63;
+  --c-cat-transportation-bg: #E6EEF4;
+  --c-cat-transportation-text: #2C536D;
+  --c-cat-transportation-color: #3F6C8A;
+  --c-cat-activities-bg: #F7EEDB;
+  --c-cat-activities-text: #7C5212;
+  --c-cat-activities-color: #B77A22;
+  --c-cat-shopping-bg: #EEF0DF;
+  --c-cat-shopping-text: #4D5B27;
+  --c-cat-shopping-color: #6A7A3B;
+  --c-cat-groceries-bg: #E4F0E8;
+  --c-cat-groceries-text: #1F5B3D;
+  --c-cat-groceries-color: #2E7D52;
+  --c-cat-entertainment-bg: #F5E5E6;
+  --c-cat-entertainment-text: #75333D;
+  --c-cat-entertainment-color: #9A4A56;
+  --c-cat-essentials-bg: #E3F0ED;
+  --c-cat-essentials-text: #174F49;
+  --c-cat-essentials-color: #1F6B62;
+  --c-cat-other-bg: #EFEAE0;
+  --c-cat-other-text: #544D41;
+  --c-cat-other-color: #6F6658;
 }
 
 [data-theme="dark"], .dark {
-  --c-ink: #F1F5F9;
-  --c-inkSoft: #94A3B8;
-  --c-paper: #0B1120;
-  --c-paperDark: #151E31;
-  --c-card: #111827;
-  --c-marigold: #FBBF24;
-  --c-marigoldDark: #F59E0B;
-  --c-teal: #2DD4BF;
-  --c-tealSoft: rgba(45, 212, 191, 0.1);
-  --c-tealDark: #14B8A6;
-  --c-rust: #F87171;
-  --c-rustSoft: rgba(248, 113, 113, 0.1);
-  --c-positive: #4ADE80;
-  --c-positiveSoft: rgba(74, 222, 128, 0.1);
-  --c-line: rgba(148, 163, 184, 0.14);
-  --c-lineSoft: rgba(148, 163, 184, 0.08);
-  --c-wa-bg: #0E331E;
-  --c-wa-text: #4ADE80;
-  --c-wa-border: #25D366;
-  --c-badge-yellow-bg: rgba(251, 191, 36, 0.12);
-  --c-badge-yellow-text: #FBBF24;
-  --c-modal-overlay: rgba(2, 6, 23, 0.72);
-  --c-input-bg: #0F172A;
-  --c-card-unread: rgba(45, 212, 191, 0.08);
-  --c-btn-settle-bg: #2DD4BF;
-  --c-btn-settle-text: #0B1120;
-  --c-teal-contrast-text: #0B1120;
-  --c-badge-brand-bg: rgba(45, 212, 191, 0.14);
-  --c-badge-brand-text: #5EEAD4;
-  --c-glass-header: rgba(11, 17, 32, 0.88);
-  --c-glass-border: rgba(148, 163, 184, 0.14);
-  --c-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  color-scheme: dark;
+
+  --c-ink: #F2EBDF;
+  --c-inkSoft: #A89D8C;
+  --c-paper: #1A1714;
+  --c-paperDark: #221E19;
+  --c-card: #26211C;
+
+  --c-marigold: #E0AB58;
+  --c-marigoldDark: #D0963F;
+  --c-teal: #82B9A8;
+  --c-tealSoft: rgba(130, 185, 168, 0.12);
+  --c-tealDark: #2E5D53;
+  --c-teal-contrast-text: #16201C;
+
+  --c-rust: #E5927E;
+  --c-rustSoft: rgba(229, 146, 126, 0.12);
+  --c-positive: #8CC9A2;
+  --c-positiveSoft: rgba(140, 201, 162, 0.12);
+  --c-info: #A9CADE;
+  --c-infoSoft: rgba(169, 202, 222, 0.14);
+  --c-plum: #D3A0B0;
+  --c-plumSoft: rgba(211, 160, 176, 0.14);
+
+  --c-line: rgba(235, 223, 203, 0.14);
+  --c-lineSoft: rgba(235, 223, 203, 0.08);
+
+  --c-wa-bg: #1E3527;
+  --c-wa-text: #9BD4AE;
+  --c-wa-border: #4E9A6B;
+  --c-wa-solid: #3F8F60;
+  --c-wa-solid-text: #F7F3EA;
+
+  --c-badge-yellow-bg: rgba(224, 171, 88, 0.14);
+  --c-badge-yellow-text: #EBC17C;
+  --c-modal-overlay: rgba(10, 8, 6, 0.72);
+  --c-input-bg: #221E19;
+  --c-card-unread: rgba(130, 185, 168, 0.10);
+  --c-btn-settle-bg: #82B9A8;
+  --c-btn-settle-text: #16201C;
+  --c-badge-brand-bg: rgba(130, 185, 168, 0.16);
+  --c-badge-brand-text: #A8D2C4;
+
+  --c-glass-header: rgba(26, 23, 20, 0.94);
+  --c-glass-border: rgba(235, 223, 203, 0.12);
+  --c-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
   --c-hero-glow: none;
-  --c-hero-surface: linear-gradient(145deg, #111827 0%, #13272B 100%);
-  --c-hero-border: rgba(148, 163, 184, 0.16);
   --c-mesh-bg: none;
+
+  --c-hero-surface: linear-gradient(140deg, #22352F 0%, #1A2925 100%);
+  --c-hero-border: rgba(235, 223, 203, 0.12);
+  --c-hero-text: #F4EDE0;
+  --c-hero-muted: #BDB3A1;
+  --c-hero-accent: #E7B466;
+  --c-hero-success: #A4D4B5;
+  --c-hero-danger: #F0B3A3;
+  --c-hero-panel: rgba(244, 237, 224, 0.06);
+  --c-hero-panel-border: rgba(244, 237, 224, 0.12);
+  --c-hero-cta-bg: #E7B466;
+  --c-hero-cta-text: #1B2924;
+
+  --c-cat-food-bg: rgba(224, 138, 105, 0.16);
+  --c-cat-food-text: #EFB596;
+  --c-cat-food-color: #E08A69;
+  --c-cat-accommodation-bg: rgba(196, 132, 155, 0.16);
+  --c-cat-accommodation-text: #E2B3C1;
+  --c-cat-accommodation-color: #C9889D;
+  --c-cat-transportation-bg: rgba(125, 168, 196, 0.16);
+  --c-cat-transportation-text: #A9CADE;
+  --c-cat-transportation-color: #7DA8C4;
+  --c-cat-activities-bg: rgba(224, 170, 90, 0.16);
+  --c-cat-activities-text: #EBC583;
+  --c-cat-activities-color: #DFA95C;
+  --c-cat-shopping-bg: rgba(158, 177, 106, 0.16);
+  --c-cat-shopping-text: #C6D5A0;
+  --c-cat-shopping-color: #9EB16A;
+  --c-cat-groceries-bg: rgba(111, 181, 140, 0.16);
+  --c-cat-groceries-text: #9FD3B2;
+  --c-cat-groceries-color: #6FB58C;
+  --c-cat-entertainment-bg: rgba(202, 126, 138, 0.16);
+  --c-cat-entertainment-text: #E4B0B8;
+  --c-cat-entertainment-color: #CA7E8A;
+  --c-cat-essentials-bg: rgba(127, 181, 163, 0.16);
+  --c-cat-essentials-text: #A9D3C7;
+  --c-cat-essentials-color: #7FB5A3;
+  --c-cat-other-bg: rgba(176, 163, 144, 0.16);
+  --c-cat-other-text: #CCC0AD;
+  --c-cat-other-color: #AFA392;
 }
 
 body {
@@ -100,6 +211,11 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+::selection {
+  background: rgba(192, 122, 30, 0.24);
+  color: var(--c-ink);
+}
+
 .font-mono-tabular {
   font-family: 'JetBrains Mono', monospace;
   font-variant-numeric: tabular-nums;
@@ -107,8 +223,6 @@ body {
 
 .glass-surface {
   background: var(--c-card);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--c-line);
   box-shadow: var(--c-card-shadow);
 }
@@ -182,12 +296,12 @@ input:focus, select:focus, textarea:focus {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--c-line, #E2E8F0);
+  background: var(--c-line, #E3D9C8);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--c-teal, #0F6B65);
+  background: var(--c-teal, #1F6259);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -209,4 +323,3 @@ input:focus, select:focus, textarea:focus {
     display: none !important;
   }
 }
-

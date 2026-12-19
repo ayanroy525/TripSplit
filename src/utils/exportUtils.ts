@@ -155,7 +155,7 @@ export async function exportTripToPDF(
     format: "a4",
   });
 
-  const primaryColor = [15, 107, 101]; // Teal #0F6B65
+  const primaryColor = [31, 98, 89]; // Deep pine
   const darkTextColor = [27, 38, 59];
 
   // Header Banner

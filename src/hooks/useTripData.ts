@@ -125,7 +125,7 @@ export function useTripData({ authUser, onNotify }: UseTripDataOptions) {
               title: "Trip Not Accessible",
               body: "You do not have access to this trip or it does not exist.",
               actorName: "System",
-              actorAvatarColor: "#F59E0B",
+              actorAvatarColor: "#C07A1E",
               skipInbox: true,
             });
           }
@@ -230,7 +230,7 @@ export function useTripData({ authUser, onNotify }: UseTripDataOptions) {
   const currentUser: Member = useMemo(() => {
     const effectiveUid = authUser?.id || currentUserId || "user_guest";
     const effectiveName = authUser?.name || "Traveler";
-    const effectiveColor = authUser?.avatarColor || "#0F6B65";
+    const effectiveColor = authUser?.avatarColor || "#1F6259";
     const effectivePhone = authUser?.phone || "";
 
     if (trip && trip.members && trip.members.length > 0) {

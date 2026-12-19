@@ -109,23 +109,32 @@ export function NotificationCenterModal({
     switch (type) {
       case "expense_added":
         return {
-          icon: <Receipt size={16} className="text-amber-500 dark:text-amber-400" />,
-          bg: "bg-amber-500/10 border-amber-500/20",
-          accentColor: "#D97706",
+          icon: <Receipt size={16} style={{ color: "var(--c-cat-activities-color)" }} />,
+          bgStyle: {
+            backgroundColor: "var(--c-cat-activities-bg)",
+            borderColor: "color-mix(in srgb, var(--c-cat-activities-color) 30%, transparent)",
+          },
+          accentColor: "var(--c-cat-activities-text)",
           badge: "Expense",
         };
       case "expense_updated":
         return {
-          icon: <Receipt size={16} className="text-blue-500 dark:text-blue-400" />,
-          bg: "bg-blue-500/10 border-blue-500/20",
-          accentColor: "#2563EB",
+          icon: <Receipt size={16} style={{ color: "var(--c-info)" }} />,
+          bgStyle: {
+            backgroundColor: "var(--c-infoSoft)",
+            borderColor: "color-mix(in srgb, var(--c-info) 30%, transparent)",
+          },
+          accentColor: "var(--c-info)",
           badge: "Updated",
         };
       case "expense_deleted":
         return {
-          icon: <Trash2 size={16} className="text-rose-500 dark:text-rose-400" />,
-          bg: "bg-rose-500/10 border-rose-500/20",
-          accentColor: "#DC2626",
+          icon: <Trash2 size={16} style={{ color: "var(--c-rust)" }} />,
+          bgStyle: {
+            backgroundColor: "var(--c-rustSoft)",
+            borderColor: "color-mix(in srgb, var(--c-rust) 30%, transparent)",
+          },
+          accentColor: "var(--c-rust)",
           badge: "Deleted",
         };
       case "payment_recorded":
@@ -133,32 +142,44 @@ export function NotificationCenterModal({
       case "settlement_requested":
       case "settlement_confirmed":
         return {
-          icon: <CheckCircle2 size={16} className="text-emerald-500 dark:text-emerald-400" />,
-          bg: "bg-emerald-500/10 border-emerald-500/20",
-          accentColor: "#059669",
+          icon: <CheckCircle2 size={16} style={{ color: "var(--c-positive)" }} />,
+          bgStyle: {
+            backgroundColor: "var(--c-positiveSoft)",
+            borderColor: "color-mix(in srgb, var(--c-positive) 30%, transparent)",
+          },
+          accentColor: "var(--c-positive)",
           badge: "Settlement",
         };
       case "member_joined":
       case "member_added":
       case "member_updated":
         return {
-          icon: <UserPlus size={16} className="text-purple-500 dark:text-purple-400" />,
-          bg: "bg-purple-500/10 border-purple-500/20",
-          accentColor: "#7C3AED",
+          icon: <UserPlus size={16} style={{ color: "var(--c-plum)" }} />,
+          bgStyle: {
+            backgroundColor: "var(--c-plumSoft)",
+            borderColor: "color-mix(in srgb, var(--c-plum) 30%, transparent)",
+          },
+          accentColor: "var(--c-plum)",
           badge: "Member",
         };
       case "debt_reminder":
         return {
-          icon: <TrendingDown size={16} className="text-orange-500 dark:text-orange-400" />,
-          bg: "bg-orange-500/10 border-orange-500/20",
-          accentColor: "#EA580C",
+          icon: <TrendingDown size={16} style={{ color: "var(--c-marigoldDark)" }} />,
+          bgStyle: {
+            backgroundColor: "var(--c-badge-yellow-bg)",
+            borderColor: "color-mix(in srgb, var(--c-marigold) 30%, transparent)",
+          },
+          accentColor: "var(--c-marigoldDark)",
           badge: "Reminder",
         };
       default:
         return {
-          icon: <Bell size={16} className="text-[var(--c-teal)]" />,
-          bg: "bg-[var(--c-tealSoft)] border-[var(--c-teal)]/20",
-          accentColor: "#0F6B65",
+          icon: <Bell size={16} style={{ color: "var(--c-teal)" }} />,
+          bgStyle: {
+            backgroundColor: "var(--c-tealSoft)",
+            borderColor: "color-mix(in srgb, var(--c-teal) 30%, transparent)",
+          },
+          accentColor: "var(--c-teal)",
           badge: "Notice",
         };
     }
@@ -169,7 +190,7 @@ export function NotificationCenterModal({
   return (
     <div
       id="modal-notification-center"
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-[var(--c-modal-overlay)] animate-in fade-in duration-150"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -177,9 +198,9 @@ export function NotificationCenterModal({
       <div
         className="rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border animate-in zoom-in-95 duration-200"
         style={{
-          backgroundColor: "var(--c-paper, #0F172A)",
-          color: "var(--c-ink, #F8FAFC)",
-          borderColor: "var(--c-line, #334155)",
+          backgroundColor: "var(--c-paper, #F6F1E6)",
+          color: "var(--c-ink, #2A241D)",
+          borderColor: "var(--c-line, #E3D9C8)",
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -187,17 +208,17 @@ export function NotificationCenterModal({
         <div
           className="px-5 py-4 border-b flex items-center justify-between sticky top-0 z-10"
           style={{
-            backgroundColor: "var(--c-paper, #0F172A)",
-            borderColor: "var(--c-line, #334155)",
+            backgroundColor: "var(--c-paper, #F6F1E6)",
+            borderColor: "var(--c-line, #E3D9C8)",
           }}
         >
           <div className="flex items-center gap-3">
             <div
               className="w-10 h-10 rounded-xl flex items-center justify-center border shadow-xs"
               style={{
-                backgroundColor: "var(--c-tealSoft, rgba(15, 107, 101, 0.12))",
-                color: "var(--c-teal, #0F6B65)",
-                borderColor: "var(--c-line, #334155)",
+                backgroundColor: "var(--c-tealSoft, rgba(31, 98, 89, 0.10))",
+                color: "var(--c-teal, #1F6259)",
+                borderColor: "var(--c-line, #E3D9C8)",
               }}
             >
               <Bell size={20} />
@@ -206,7 +227,7 @@ export function NotificationCenterModal({
               <div className="flex items-center gap-2">
                 <h2
                   className="text-lg font-bold tracking-tight"
-                  style={{ color: "var(--c-ink, #F8FAFC)" }}
+                  style={{ color: "var(--c-ink, #2A241D)" }}
                 >
                   Notifications
                 </h2>
@@ -214,9 +235,9 @@ export function NotificationCenterModal({
                   <span
                     className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border"
                     style={{
-                      backgroundColor: "var(--c-rustSoft, rgba(180, 83, 9, 0.15))",
-                      color: "var(--c-rust, #D97706)",
-                      borderColor: "var(--c-rust, #D97706)",
+                      backgroundColor: "var(--c-rustSoft, rgba(180, 67, 47, 0.10))",
+                      color: "var(--c-rust, #B4432F)",
+                      borderColor: "var(--c-rust, #B4432F)",
                     }}
                   >
                     {unreadCount} new
@@ -225,7 +246,7 @@ export function NotificationCenterModal({
               </div>
               <p
                 className="text-xs font-medium"
-                style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                style={{ color: "var(--c-inkSoft, #776C5C)" }}
               >
                 Activity, settlement updates & alerts
               </p>
@@ -240,9 +261,9 @@ export function NotificationCenterModal({
                 onClick={markAllAsRead}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-transparent transition-colors cursor-pointer hover:opacity-80"
                 style={{
-                  color: "var(--c-teal, #0F6B65)",
-                  backgroundColor: "var(--c-tealSoft, rgba(15, 107, 101, 0.12))",
-                  borderColor: "var(--c-line, #334155)",
+                  color: "var(--c-teal, #1F6259)",
+                  backgroundColor: "var(--c-tealSoft, rgba(31, 98, 89, 0.10))",
+                  borderColor: "var(--c-line, #E3D9C8)",
                 }}
                 title="Mark all as read"
               >
@@ -257,8 +278,8 @@ export function NotificationCenterModal({
               onClick={onClose}
               className="w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer hover:opacity-80"
               style={{
-                color: "var(--c-inkSoft, #94A3B8)",
-                backgroundColor: "var(--c-paperDark, #1E293B)",
+                color: "var(--c-inkSoft, #776C5C)",
+                backgroundColor: "var(--c-paperDark, #EFE8DA)",
               }}
               aria-label="Close"
             >
@@ -271,15 +292,15 @@ export function NotificationCenterModal({
         <div
           className="px-5 pt-3 pb-2 border-b flex items-center justify-between gap-2"
           style={{
-            backgroundColor: "var(--c-paper, #0F172A)",
-            borderColor: "var(--c-line, #334155)",
+            backgroundColor: "var(--c-paper, #F6F1E6)",
+            borderColor: "var(--c-line, #E3D9C8)",
           }}
         >
           <div
             className="flex items-center p-0.5 rounded-xl text-xs font-medium w-full sm:w-auto border"
             style={{
-              backgroundColor: "var(--c-paperDark, #1E293B)",
-              borderColor: "var(--c-line, #334155)",
+              backgroundColor: "var(--c-paperDark, #EFE8DA)",
+              borderColor: "var(--c-line, #E3D9C8)",
             }}
           >
             <button
@@ -288,11 +309,11 @@ export function NotificationCenterModal({
               className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-1.5 rounded-lg whitespace-nowrap text-[11.5px] sm:text-xs transition-all cursor-pointer"
               style={{
                 backgroundColor:
-                  activeTab === "inbox" ? "var(--c-card, #1E293B)" : "transparent",
+                  activeTab === "inbox" ? "var(--c-card, #FFFDF8)" : "transparent",
                 color:
                   activeTab === "inbox"
-                    ? "var(--c-ink, #F8FAFC)"
-                    : "var(--c-inkSoft, #94A3B8)",
+                    ? "var(--c-ink, #2A241D)"
+                    : "var(--c-inkSoft, #776C5C)",
                 fontWeight: activeTab === "inbox" ? 600 : 500,
               }}
             >
@@ -302,15 +323,15 @@ export function NotificationCenterModal({
                 style={{
                   color:
                     activeTab === "inbox"
-                      ? "var(--c-teal, #0F6B65)"
-                      : "var(--c-inkSoft, #94A3B8)",
+                      ? "var(--c-teal, #1F6259)"
+                      : "var(--c-inkSoft, #776C5C)",
                 }}
               />
               <span>Activity Feed</span>
               {unreadCount > 0 && (
                 <span
                   className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold text-white"
-                  style={{ backgroundColor: "var(--c-rust, #D97706)" }}
+                  style={{ backgroundColor: "var(--c-rust, #B4432F)" }}
                 >
                   {unreadCount}
                 </span>
@@ -322,11 +343,11 @@ export function NotificationCenterModal({
               className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-1.5 rounded-lg whitespace-nowrap text-[11.5px] sm:text-xs transition-all cursor-pointer"
               style={{
                 backgroundColor:
-                  activeTab === "settings" ? "var(--c-card, #1E293B)" : "transparent",
+                  activeTab === "settings" ? "var(--c-card, #FFFDF8)" : "transparent",
                 color:
                   activeTab === "settings"
-                    ? "var(--c-ink, #F8FAFC)"
-                    : "var(--c-inkSoft, #94A3B8)",
+                    ? "var(--c-ink, #2A241D)"
+                    : "var(--c-inkSoft, #776C5C)",
                 fontWeight: activeTab === "settings" ? 600 : 500,
               }}
             >
@@ -336,8 +357,8 @@ export function NotificationCenterModal({
                 style={{
                   color:
                     activeTab === "settings"
-                      ? "var(--c-teal, #0F6B65)"
-                      : "var(--c-inkSoft, #94A3B8)",
+                      ? "var(--c-teal, #1F6259)"
+                      : "var(--c-inkSoft, #776C5C)",
                 }}
               />
               <span>Preferences</span>
@@ -349,7 +370,7 @@ export function NotificationCenterModal({
               type="button"
               onClick={clearAll}
               className="text-xs flex items-center gap-1 font-medium transition-colors ml-auto shrink-0 cursor-pointer hover:opacity-80"
-              style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+              style={{ color: "var(--c-inkSoft, #776C5C)" }}
               title="Clear all notifications"
             >
               <Trash2 size={13} />
@@ -361,7 +382,7 @@ export function NotificationCenterModal({
         {/* Modal Body */}
         <div
           className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 pb-8"
-          style={{ backgroundColor: "var(--c-paper, #0F172A)" }}
+          style={{ backgroundColor: "var(--c-paper, #F6F1E6)" }}
         >
           {activeTab === "inbox" && (
             <>
@@ -372,16 +393,16 @@ export function NotificationCenterModal({
                   <div
                     className="border rounded-xl p-3.5 flex items-center justify-between gap-3 shadow-xs"
                     style={{
-                      backgroundColor: "var(--c-tealSoft, rgba(15, 107, 101, 0.12))",
-                      borderColor: "var(--c-teal, #0F6B65)",
+                      backgroundColor: "var(--c-tealSoft, rgba(31, 98, 89, 0.10))",
+                      borderColor: "var(--c-teal, #1F6259)",
                     }}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
                         className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
                         style={{
-                          backgroundColor: "var(--c-teal, #0F6B65)",
-                          color: "var(--c-teal-contrast-text, #FFFFFF)",
+                          backgroundColor: "var(--c-teal, #1F6259)",
+                          color: "var(--c-teal-contrast-text, #FFFDF8)",
                         }}
                       >
                         <Smartphone size={16} />
@@ -389,13 +410,13 @@ export function NotificationCenterModal({
                       <div className="min-w-0">
                         <h4
                           className="text-xs font-bold leading-snug"
-                          style={{ color: "var(--c-ink, #F8FAFC)" }}
+                          style={{ color: "var(--c-ink, #2A241D)" }}
                         >
                           Enable Instant Device Alerts
                         </h4>
                         <p
                           className="text-[11px] leading-snug line-clamp-2"
-                          style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                          style={{ color: "var(--c-inkSoft, #776C5C)" }}
                         >
                           Get notified when expenses or payments are added
                         </p>
@@ -409,8 +430,8 @@ export function NotificationCenterModal({
                         disabled={isRequestingPush}
                         className="px-3 py-1.5 text-xs font-semibold rounded-lg shadow-xs transition-opacity cursor-pointer hover:opacity-90"
                         style={{
-                          backgroundColor: "var(--c-teal, #0F6B65)",
-                          color: "var(--c-teal-contrast-text, #FFFFFF)",
+                          backgroundColor: "var(--c-teal, #1F6259)",
+                          color: "var(--c-teal-contrast-text, #FFFDF8)",
                         }}
                       >
                         {isRequestingPush ? "Prompting..." : "Enable"}
@@ -419,7 +440,7 @@ export function NotificationCenterModal({
                         type="button"
                         onClick={() => setDismissedPushBanner(true)}
                         className="p-1 rounded-md cursor-pointer hover:opacity-80"
-                        style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                        style={{ color: "var(--c-inkSoft, #776C5C)" }}
                         title="Dismiss"
                       >
                         <X size={14} />
@@ -446,14 +467,14 @@ export function NotificationCenterModal({
                       className="px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-all flex items-center gap-1.5 border cursor-pointer"
                       style={{
                         backgroundColor: isActive
-                          ? "var(--c-teal, #0F6B65)"
-                          : "var(--c-paperDark, #1E293B)",
+                          ? "var(--c-teal, #1F6259)"
+                          : "var(--c-paperDark, #EFE8DA)",
                         color: isActive
-                          ? "var(--c-teal-contrast-text, #FFFFFF)"
-                          : "var(--c-inkSoft, #94A3B8)",
+                          ? "var(--c-teal-contrast-text, #FFFDF8)"
+                          : "var(--c-inkSoft, #776C5C)",
                         borderColor: isActive
-                          ? "var(--c-teal, #0F6B65)"
-                          : "var(--c-line, #334155)",
+                          ? "var(--c-teal, #1F6259)"
+                          : "var(--c-line, #E3D9C8)",
                         fontWeight: isActive ? 600 : 500,
                       }}
                     >
@@ -463,11 +484,11 @@ export function NotificationCenterModal({
                           className="text-[10px] px-1.5 py-0.2 rounded-full font-bold"
                           style={{
                             backgroundColor: isActive
-                              ? "rgba(0, 0, 0, 0.3)"
-                              : "var(--c-line, #334155)",
+                              ? "var(--c-teal-contrast-text, #FFFDF8)"
+                              : "var(--c-line, #E3D9C8)",
                             color: isActive
-                              ? "#FFFFFF"
-                              : "var(--c-ink, #F8FAFC)",
+                              ? "var(--c-teal, #1F6259)"
+                              : "var(--c-ink, #2A241D)",
                           }}
                         >
                           {f.count}
@@ -484,24 +505,24 @@ export function NotificationCenterModal({
                   <div
                     className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3 border"
                     style={{
-                      backgroundColor: "var(--c-paperDark, #1E293B)",
-                      borderColor: "var(--c-line, #334155)",
+                      backgroundColor: "var(--c-paperDark, #EFE8DA)",
+                      borderColor: "var(--c-line, #E3D9C8)",
                     }}
                   >
                     <CheckCheck
                       size={22}
-                      style={{ color: "var(--c-teal, #0F6B65)" }}
+                      style={{ color: "var(--c-teal, #1F6259)" }}
                     />
                   </div>
                   <h3
                     className="text-sm font-bold mb-1"
-                    style={{ color: "var(--c-ink, #F8FAFC)" }}
+                    style={{ color: "var(--c-ink, #2A241D)" }}
                   >
                     You're all caught up!
                   </h3>
                   <p
                     className="text-xs max-w-xs"
-                    style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                    style={{ color: "var(--c-inkSoft, #776C5C)" }}
                   >
                     {filterType === "unread"
                       ? "No unread notifications right now."
@@ -523,17 +544,18 @@ export function NotificationCenterModal({
                         className="group relative p-3 rounded-xl border transition-all cursor-pointer"
                         style={{
                           backgroundColor: !n.read
-                            ? "var(--c-card-unread, #172554)"
-                            : "var(--c-card, #1E293B)",
+                            ? "var(--c-card-unread, rgba(31, 98, 89, 0.06))"
+                            : "var(--c-card, #FFFDF8)",
                           borderColor: !n.read
-                            ? "var(--c-teal, #0F6B65)"
-                            : "var(--c-line, #334155)",
+                            ? "var(--c-teal, #1F6259)"
+                            : "var(--c-line, #E3D9C8)",
                         }}
                       >
                         <div className="flex items-start gap-2.5">
                           {/* Icon Container */}
                           <div
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${meta.bg}`}
+                            className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border"
+                            style={meta.bgStyle}
                           >
                             {meta.icon}
                           </div>
@@ -546,8 +568,8 @@ export function NotificationCenterModal({
                                 className="text-xs leading-snug break-words"
                                 style={{
                                   color: !n.read
-                                    ? "var(--c-ink, #F8FAFC)"
-                                    : "var(--c-inkSoft, #94A3B8)",
+                                    ? "var(--c-ink, #2A241D)"
+                                    : "var(--c-inkSoft, #776C5C)",
                                 }}
                               >
                                 {n.body}
@@ -556,13 +578,13 @@ export function NotificationCenterModal({
                                 {!n.read && (
                                   <span
                                     className="w-2 h-2 rounded-full"
-                                    style={{ backgroundColor: "var(--c-teal, #0F6B65)" }}
+                                    style={{ backgroundColor: "var(--c-teal, #1F6259)" }}
                                     title="Unread"
                                   />
                                 )}
                                 <span
                                   className="text-[10px] font-medium whitespace-nowrap"
-                                  style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                                  style={{ color: "var(--c-inkSoft, #776C5C)" }}
                                 >
                                   {formatTimeAgo(n.timestamp)}
                                 </span>
@@ -575,15 +597,15 @@ export function NotificationCenterModal({
                                 className="inline-flex items-center px-1.5 py-0.5 rounded-md border shrink-0"
                                 style={{
                                   color: meta.accentColor,
-                                  backgroundColor: "var(--c-paperDark, #1E293B)",
-                                  borderColor: "var(--c-line, #334155)",
+                                  backgroundColor: "var(--c-paperDark, #EFE8DA)",
+                                  borderColor: "var(--c-line, #E3D9C8)",
                                 }}
                               >
                                 {meta.badge}
                               </span>
                               <span
                                 className="font-medium truncate min-w-0"
-                                style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                                style={{ color: "var(--c-inkSoft, #776C5C)" }}
                                 title={n.tripTitle}
                               >
                                 {n.tripTitle}
@@ -600,9 +622,9 @@ export function NotificationCenterModal({
                                     }}
                                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer hover:opacity-80"
                                     style={{
-                                      color: "var(--c-teal, #0F6B65)",
+                                      color: "var(--c-teal, #1F6259)",
                                       backgroundColor:
-                                        "var(--c-tealSoft, rgba(15, 107, 101, 0.12))",
+                                        "var(--c-tealSoft, rgba(31, 98, 89, 0.10))",
                                     }}
                                   >
                                     View <ArrowRight size={10} />
@@ -615,7 +637,7 @@ export function NotificationCenterModal({
                                     deleteNotification(n.id);
                                   }}
                                   className="p-1 rounded cursor-pointer hover:opacity-80"
-                                  style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                                  style={{ color: "var(--c-inkSoft, #776C5C)" }}
                                   title="Delete"
                                 >
                                   <Trash2 size={11} />
@@ -638,8 +660,8 @@ export function NotificationCenterModal({
               <div
                 className="p-4 rounded-xl border space-y-3"
                 style={{
-                  backgroundColor: "var(--c-paperDark, #1E293B)",
-                  borderColor: "var(--c-line, #334155)",
+                  backgroundColor: "var(--c-paperDark, #EFE8DA)",
+                  borderColor: "var(--c-line, #E3D9C8)",
                 }}
               >
                 <div className="flex items-center justify-between gap-3">
@@ -647,8 +669,8 @@ export function NotificationCenterModal({
                     <div
                       className="w-8 h-8 rounded-lg flex items-center justify-center"
                       style={{
-                        backgroundColor: "var(--c-tealSoft, rgba(15, 107, 101, 0.12))",
-                        color: "var(--c-teal, #0F6B65)",
+                        backgroundColor: "var(--c-tealSoft, rgba(31, 98, 89, 0.10))",
+                        color: "var(--c-teal, #1F6259)",
                       }}
                     >
                       <Smartphone size={16} />
@@ -656,13 +678,13 @@ export function NotificationCenterModal({
                     <div>
                       <h4
                         className="text-xs font-bold"
-                        style={{ color: "var(--c-ink, #F8FAFC)" }}
+                        style={{ color: "var(--c-ink, #2A241D)" }}
                       >
                         Browser Push Notifications
                       </h4>
                       <p
                         className="text-[11px]"
-                        style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                        style={{ color: "var(--c-inkSoft, #776C5C)" }}
                       >
                         Alerts on this device while the app is open
                       </p>
@@ -680,8 +702,8 @@ export function NotificationCenterModal({
                       className="w-9 h-5 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all"
                       style={{
                         backgroundColor: preferences.browserPush
-                          ? "var(--c-teal, #0F6B65)"
-                          : "var(--c-line, #334155)",
+                          ? "var(--c-teal, #1F6259)"
+                          : "var(--c-line, #E3D9C8)",
                       }}
                     />
                   </label>
@@ -690,26 +712,28 @@ export function NotificationCenterModal({
                 <div
                   className="p-2.5 rounded-lg border flex items-center justify-between text-xs"
                   style={{
-                    backgroundColor: "var(--c-card, #1E293B)",
-                    borderColor: "var(--c-line, #334155)",
+                    backgroundColor: "var(--c-card, #FFFDF8)",
+                    borderColor: "var(--c-line, #E3D9C8)",
                   }}
                 >
                   <div className="flex items-center gap-2">
                     <span
-                      className={`w-2 h-2 rounded-full ${
-                        pushPermission === "granted"
-                          ? "bg-emerald-500"
-                          : pushPermission === "denied"
-                          ? "bg-rose-500"
-                          : "bg-amber-500"
-                      }`}
+                      className="w-2 h-2 rounded-full"
+                      style={{
+                        backgroundColor:
+                          pushPermission === "granted"
+                            ? "var(--c-positive)"
+                            : pushPermission === "denied"
+                            ? "var(--c-rust)"
+                            : "var(--c-marigold)",
+                      }}
                     />
                     <span
                       className="font-medium"
-                      style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                      style={{ color: "var(--c-inkSoft, #776C5C)" }}
                     >
                       Status:{" "}
-                      <strong style={{ color: "var(--c-ink, #F8FAFC)" }}>
+                      <strong style={{ color: "var(--c-ink, #2A241D)" }}>
                         {pushPermission === "granted"
                           ? "Active & Permitted"
                           : pushPermission === "denied"
@@ -725,8 +749,8 @@ export function NotificationCenterModal({
                       onClick={handleEnablePush}
                       className="px-2.5 py-1 rounded-md text-[11px] font-semibold transition-opacity cursor-pointer hover:opacity-90"
                       style={{
-                        backgroundColor: "var(--c-teal, #0F6B65)",
-                        color: "var(--c-teal-contrast-text, #FFFFFF)",
+                        backgroundColor: "var(--c-teal, #1F6259)",
+                        color: "var(--c-teal-contrast-text, #FFFDF8)",
                       }}
                     >
                       Allow Push
@@ -734,7 +758,7 @@ export function NotificationCenterModal({
                   ) : (
                     <span
                       className="text-[11px] font-semibold shrink-0"
-                      style={{ color: "var(--c-teal, #0F6B65)" }}
+                      style={{ color: "var(--c-teal, #1F6259)" }}
                     >
                       Enabled
                     </span>
@@ -746,13 +770,13 @@ export function NotificationCenterModal({
               <div
                 className="p-4 rounded-xl border space-y-3"
                 style={{
-                  backgroundColor: "var(--c-paperDark, #1E293B)",
-                  borderColor: "var(--c-line, #334155)",
+                  backgroundColor: "var(--c-paperDark, #EFE8DA)",
+                  borderColor: "var(--c-line, #E3D9C8)",
                 }}
               >
                 <h4
                   className="text-xs font-bold tracking-tight"
-                  style={{ color: "var(--c-ink, #F8FAFC)" }}
+                  style={{ color: "var(--c-ink, #2A241D)" }}
                 >
                   Display & Sound
                 </h4>
@@ -760,18 +784,18 @@ export function NotificationCenterModal({
                 <div className="space-y-2.5">
                   <label
                     className="flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors"
-                    style={{ backgroundColor: "var(--c-paper, #0F172A)" }}
+                    style={{ backgroundColor: "var(--c-paper, #F6F1E6)" }}
                   >
                     <div>
                       <div
                         className="text-xs font-semibold"
-                        style={{ color: "var(--c-ink, #F8FAFC)" }}
+                        style={{ color: "var(--c-ink, #2A241D)" }}
                       >
                         In-App Toast Banners
                       </div>
                       <div
                         className="text-[11px]"
-                        style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                        style={{ color: "var(--c-inkSoft, #776C5C)" }}
                       >
                         Show pop-up notification cards on the top-right
                       </div>
@@ -781,36 +805,36 @@ export function NotificationCenterModal({
                       checked={preferences.inAppToasts}
                       onChange={(e) => updatePreferences({ inAppToasts: e.target.checked })}
                       className="w-4 h-4 rounded"
-                      style={{ accentColor: "var(--c-teal, #0F6B65)" }}
+                      style={{ accentColor: "var(--c-teal, #1F6259)" }}
                     />
                   </label>
 
                   <label
                     className="flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors"
-                    style={{ backgroundColor: "var(--c-paper, #0F172A)" }}
+                    style={{ backgroundColor: "var(--c-paper, #F6F1E6)" }}
                   >
                     <div className="flex items-center gap-2">
                       {preferences.soundEnabled ? (
                         <Volume2
                           size={16}
-                          style={{ color: "var(--c-teal, #0F6B65)" }}
+                          style={{ color: "var(--c-teal, #1F6259)" }}
                         />
                       ) : (
                         <VolumeX
                           size={16}
-                          style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                          style={{ color: "var(--c-inkSoft, #776C5C)" }}
                         />
                       )}
                       <div>
                         <div
                           className="text-xs font-semibold"
-                          style={{ color: "var(--c-ink, #F8FAFC)" }}
+                          style={{ color: "var(--c-ink, #2A241D)" }}
                         >
                           Audio Chimes
                         </div>
                         <div
                           className="text-[11px]"
-                          style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                          style={{ color: "var(--c-inkSoft, #776C5C)" }}
                         >
                           Play soft synthesized tone on new notifications
                         </div>
@@ -821,7 +845,7 @@ export function NotificationCenterModal({
                       checked={preferences.soundEnabled}
                       onChange={(e) => updatePreferences({ soundEnabled: e.target.checked })}
                       className="w-4 h-4 rounded"
-                      style={{ accentColor: "var(--c-teal, #0F6B65)" }}
+                      style={{ accentColor: "var(--c-teal, #1F6259)" }}
                     />
                   </label>
                 </div>
@@ -831,19 +855,19 @@ export function NotificationCenterModal({
               <div
                 className="p-4 rounded-xl border space-y-3"
                 style={{
-                  backgroundColor: "var(--c-paperDark, #1E293B)",
-                  borderColor: "var(--c-line, #334155)",
+                  backgroundColor: "var(--c-paperDark, #EFE8DA)",
+                  borderColor: "var(--c-line, #E3D9C8)",
                 }}
               >
                 <h4
                   className="text-xs font-bold tracking-tight"
-                  style={{ color: "var(--c-ink, #F8FAFC)" }}
+                  style={{ color: "var(--c-ink, #2A241D)" }}
                 >
                   Activity Alerts
                 </h4>
                 <p
                   className="text-[11px] -mt-1"
-                  style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                  style={{ color: "var(--c-inkSoft, #776C5C)" }}
                 >
                   Choose which trip events create alerts for you.
                 </p>
@@ -864,18 +888,18 @@ export function NotificationCenterModal({
                     <label
                       key={item.key}
                       className="flex items-center justify-between p-1.5 rounded-lg cursor-pointer transition-colors"
-                      style={{ backgroundColor: "var(--c-paper, #0F172A)" }}
+                      style={{ backgroundColor: "var(--c-paper, #F6F1E6)" }}
                     >
                       <div>
                         <div
                           className="text-xs font-semibold"
-                          style={{ color: "var(--c-ink, #F8FAFC)" }}
+                          style={{ color: "var(--c-ink, #2A241D)" }}
                         >
                           {item.label}
                         </div>
                         <div
                           className="text-[11px]"
-                          style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+                          style={{ color: "var(--c-inkSoft, #776C5C)" }}
                         >
                           {item.desc}
                         </div>
@@ -887,7 +911,7 @@ export function NotificationCenterModal({
                           updatePreferences({ [item.key]: e.target.checked })
                         }
                         className="w-4 h-4 rounded"
-                        style={{ accentColor: "var(--c-teal, #0F6B65)" }}
+                        style={{ accentColor: "var(--c-teal, #1F6259)" }}
                       />
                     </label>
                   ))}
@@ -901,22 +925,24 @@ export function NotificationCenterModal({
         <div
           className="px-5 py-3 border-t flex items-center justify-between"
           style={{
-            backgroundColor: "var(--c-paper, #0F172A)",
-            borderColor: "var(--c-line, #334155)",
+            backgroundColor: "var(--c-paper, #F6F1E6)",
+            borderColor: "var(--c-line, #E3D9C8)",
           }}
         >
           <div
             className="flex items-center gap-2 text-xs"
-            style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+            style={{ color: "var(--c-inkSoft, #776C5C)" }}
           >
             <span
-              className={`w-2 h-2 rounded-full ${
-                pushPermission === "granted" ? "bg-emerald-500" : "bg-amber-400"
-              }`}
+              className="w-2 h-2 rounded-full"
+              style={{
+                backgroundColor:
+                  pushPermission === "granted" ? "var(--c-positive)" : "var(--c-marigold)",
+              }}
             />
             <span>
               Push alerts:{" "}
-              <strong style={{ color: "var(--c-ink, #F8FAFC)" }}>
+              <strong style={{ color: "var(--c-ink, #2A241D)" }}>
                 {pushPermission === "granted" ? "Enabled" : "In-App only"}
               </strong>
             </span>
@@ -927,9 +953,9 @@ export function NotificationCenterModal({
             onClick={onClose}
             className="px-4 py-1.5 border text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer hover:opacity-80"
             style={{
-              backgroundColor: "var(--c-paperDark, #1E293B)",
-              borderColor: "var(--c-line, #334155)",
-              color: "var(--c-ink, #F8FAFC)",
+              backgroundColor: "var(--c-paperDark, #EFE8DA)",
+              borderColor: "var(--c-line, #E3D9C8)",
+              color: "var(--c-ink, #2A241D)",
             }}
           >
             Close

@@ -26,22 +26,22 @@ export function NotificationToastContainer({ onNavigateTab }: NotificationToastC
   const getIcon = (type: NotificationType) => {
     switch (type) {
       case "expense_added":
-        return <Receipt size={16} color="#ffffff" />;
+        return <Receipt size={16} color="var(--c-teal-contrast-text, #FFFDF8)" />;
       case "expense_updated":
-        return <Edit3 size={16} color="#ffffff" />;
+        return <Edit3 size={16} color="var(--c-teal-contrast-text, #FFFDF8)" />;
       case "expense_deleted":
-        return <Trash2 size={16} color="#ffffff" />;
+        return <Trash2 size={16} color="var(--c-teal-contrast-text, #FFFDF8)" />;
       case "payment_recorded":
       case "payment_confirmed":
-        return <CheckCircle2 size={16} color="#ffffff" />;
+        return <CheckCircle2 size={16} color="var(--c-teal-contrast-text, #FFFDF8)" />;
       case "member_joined":
       case "member_added":
       case "member_updated":
-        return <UserPlus size={16} color="#ffffff" />;
+        return <UserPlus size={16} color="var(--c-teal-contrast-text, #FFFDF8)" />;
       case "debt_reminder":
-        return <TrendingDown size={16} color="#ffffff" />;
+        return <TrendingDown size={16} color="var(--c-teal-contrast-text, #FFFDF8)" />;
       default:
-        return <Bell size={16} color="#ffffff" />;
+        return <Bell size={16} color="var(--c-teal-contrast-text, #FFFDF8)" />;
     }
   };
 
@@ -50,7 +50,7 @@ export function NotificationToastContainer({ onNavigateTab }: NotificationToastC
       case "expense_added":
         return C.marigoldDark;
       case "expense_updated":
-        return "#3B82F6";
+        return C.info;
       case "expense_deleted":
         return C.rust;
       case "payment_recorded":
@@ -58,7 +58,7 @@ export function NotificationToastContainer({ onNavigateTab }: NotificationToastC
         return C.teal;
       case "member_joined":
       case "member_added":
-        return "#8B5CF6";
+        return C.plum;
       case "debt_reminder":
         return C.rust;
       default:
@@ -96,12 +96,11 @@ export function NotificationToastContainer({ onNavigateTab }: NotificationToastC
               border: `1.5px solid ${C.line}`,
               borderRadius: 14,
               padding: "12px 14px",
-              boxShadow: "0 12px 30px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.08)",
+              boxShadow: "0 12px 30px rgba(24, 19, 13, 0.22), 0 2px 8px rgba(24, 19, 13, 0.08)",
               display: "flex",
               alignItems: "flex-start",
               gap: 12,
               animation: "toastSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1)",
-              backdropFilter: "blur(12px)",
               position: "relative",
               overflow: "hidden",
             }}
@@ -130,7 +129,7 @@ export function NotificationToastContainer({ onNavigateTab }: NotificationToastC
                 justifyContent: "center",
                 flexShrink: 0,
                 marginTop: 2,
-                boxShadow: "0 2px 6px rgba(0, 0, 0, 0.15)",
+                boxShadow: "0 1px 2px rgba(42, 36, 29, 0.14)",
               }}
             >
               {getIcon(notification.type)}

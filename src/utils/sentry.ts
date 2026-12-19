@@ -263,22 +263,22 @@ export function SentryErrorFallback(): React.ReactElement {
     {
       role: "alert",
       className:
-        "min-h-screen bg-[#0F172A] text-[#F8FAFC] flex flex-col items-center justify-center p-6 text-center",
+        "min-h-screen bg-[var(--c-paper)] text-[var(--c-ink)] flex flex-col items-center justify-center p-6 text-center",
     },
     React.createElement(
       "div",
       {
         className:
-          "max-w-sm w-full bg-[#1E293B] border border-[#334155] rounded-2xl p-6 shadow-xl space-y-4",
+          "max-w-sm w-full bg-[var(--c-card)] border border-[var(--c-line)] rounded-2xl p-6 shadow-xl space-y-4",
       },
       React.createElement(
         "h1",
-        { className: "text-lg font-bold text-slate-100" },
+        { className: "text-lg font-bold text-[var(--c-ink)]" },
         "Something went wrong"
       ),
       React.createElement(
         "p",
-        { className: "text-sm text-slate-400" },
+        { className: "text-sm text-[var(--c-inkSoft)]" },
         "An unexpected issue interrupted TripSplit. Reload the page to continue where you left off."
       ),
       React.createElement(
@@ -291,7 +291,7 @@ export function SentryErrorFallback(): React.ReactElement {
             }
           },
           className:
-            "w-full py-2.5 px-4 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer",
+            "w-full py-2.5 px-4 rounded-xl bg-[var(--c-teal)] hover:opacity-90 text-[var(--c-teal-contrast-text)] font-semibold text-sm transition-colors cursor-pointer",
         },
         "Reload"
       )

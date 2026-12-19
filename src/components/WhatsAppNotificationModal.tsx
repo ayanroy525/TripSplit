@@ -116,8 +116,8 @@ export function WhatsAppNotificationModal({
         {/* Banner */}
         <div
           style={{
-            background: "#E7F8EE",
-            border: "1.5px solid #25D366",
+            background: "var(--c-wa-bg, #E8F3EB)",
+            border: "1.5px solid var(--c-wa-border, #3D8B5D)",
             borderRadius: 14,
             padding: "12px 16px",
             display: "flex",
@@ -132,13 +132,13 @@ export function WhatsAppNotificationModal({
                 width: 36,
                 height: 36,
                 borderRadius: "50%",
-                background: "#25D366",
-                color: "#ffffff",
+                background: "var(--c-wa-solid, #2E7D52)",
+                color: "var(--c-wa-solid-text, #FFFDF8)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 flexShrink: 0,
-                boxShadow: "0 2px 6px rgba(37, 211, 102, 0.3)",
+                boxShadow: "0 1px 2px rgba(42, 36, 29, 0.12)",
               }}
             >
               <MessageCircle size={20} />
@@ -149,13 +149,13 @@ export function WhatsAppNotificationModal({
                   margin: 0,
                   fontSize: 14.5,
                   fontWeight: 800,
-                  color: "#125C2B",
+                  color: "var(--c-wa-text, #1E5B36)",
                   fontFamily: "'Fraunces', serif",
                 }}
               >
                 {payload.title}
               </h4>
-              <p style={{ margin: "2px 0 0", fontSize: 12, color: "#1F783E" }}>
+              <p style={{ margin: "2px 0 0", fontSize: 12, color: "var(--c-wa-text, #1E5B36)" }}>
                 Send to WhatsApp group or send personalized individual 1-on-1 notices.
               </p>
             </div>
@@ -191,11 +191,11 @@ export function WhatsAppNotificationModal({
               fontWeight: 800,
               fontSize: 13,
               cursor: "pointer",
-              boxShadow: activeMode === "group" ? "0 1px 4px rgba(0,0,0,0.15)" : "none",
+              boxShadow: activeMode === "group" ? "0 1px 3px rgba(42, 36, 29, 0.12)" : "none",
               transition: "all 0.15s ease",
             }}
           >
-            <Users size={15} color={activeMode === "group" ? "#25D366" : C.inkSoft} />
+            <Users size={15} color={activeMode === "group" ? "var(--c-wa-border, #3D8B5D)" : C.inkSoft} />
             <span>Group Chat Broadcast</span>
           </button>
 
@@ -217,7 +217,7 @@ export function WhatsAppNotificationModal({
               fontWeight: 800,
               fontSize: 13,
               cursor: "pointer",
-              boxShadow: activeMode === "individual" ? "0 1px 4px rgba(0,0,0,0.15)" : "none",
+              boxShadow: activeMode === "individual" ? "0 1px 3px rgba(42, 36, 29, 0.12)" : "none",
               transition: "all 0.15s ease",
             }}
           >
@@ -297,8 +297,8 @@ export function WhatsAppNotificationModal({
               type="button"
               onClick={handleSendToGroup}
               style={{
-                background: "#25D366",
-                color: "#ffffff",
+                background: "var(--c-wa-solid, #2E7D52)",
+                color: "var(--c-wa-solid-text, #FFFDF8)",
                 border: "none",
                 borderRadius: 12,
                 padding: "12px 18px",
@@ -309,7 +309,7 @@ export function WhatsAppNotificationModal({
                 alignItems: "center",
                 justifyContent: "center",
                 gap: 8,
-                boxShadow: "0 3px 10px rgba(37, 211, 102, 0.25)",
+                boxShadow: "0 1px 2px rgba(42, 36, 29, 0.12)",
               }}
             >
               <MessageCircle size={18} />
@@ -471,8 +471,8 @@ export function WhatsAppNotificationModal({
                       onClick={() => handleSendToIndividual(selectedMember)}
                       style={{
                         width: "100%",
-                        background: "#25D366",
-                        color: "#ffffff",
+                        background: "var(--c-wa-solid, #2E7D52)",
+                        color: "var(--c-wa-solid-text, #FFFDF8)",
                         border: "none",
                         borderRadius: 10,
                         padding: "10px 16px",
@@ -483,7 +483,7 @@ export function WhatsAppNotificationModal({
                         alignItems: "center",
                         justifyContent: "center",
                         gap: 8,
-                        boxShadow: "0 2px 6px rgba(37, 211, 102, 0.25)",
+                        boxShadow: "0 1px 2px rgba(42, 36, 29, 0.12)",
                       }}
                     >
                       <Send size={15} />
@@ -583,9 +583,9 @@ export function WhatsAppNotificationModal({
                             display: "inline-flex",
                             alignItems: "center",
                             gap: 4,
-                            background: isSent ? "#E7F8EE" : "#25D366",
-                            color: isSent ? "#125C2B" : "#ffffff",
-                            border: isSent ? "1px solid #25D366" : "none",
+                            background: isSent ? "var(--c-wa-bg, #E8F3EB)" : "var(--c-wa-solid, #2E7D52)",
+                            color: isSent ? "var(--c-wa-text, #1E5B36)" : "var(--c-wa-solid-text, #FFFDF8)",
+                            border: isSent ? "1px solid var(--c-wa-border, #3D8B5D)" : "none",
                             borderRadius: 6,
                             padding: "4px 8px",
                             fontSize: 11.5,

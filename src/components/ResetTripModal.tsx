@@ -17,18 +17,18 @@ export function ResetTripModal({ onConfirmReset, onClose }: ResetTripModalProps)
     >
       <div className="flex flex-col gap-4">
         {/* Warning Banner */}
-        <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3 text-amber-900 text-xs">
-          <AlertTriangle size={18} className="text-amber-700 shrink-0 mt-0.5" />
+        <div className="p-3.5 bg-[var(--c-badge-yellow-bg)] border border-[var(--c-marigold)] rounded-xl flex items-start gap-3 text-[var(--c-marigoldDark)] text-xs">
+          <AlertTriangle size={18} className="text-[var(--c-marigoldDark)] shrink-0 mt-0.5" />
           <div>
             <div className="font-bold">Reset Confirmation</div>
-            <div className="text-amber-800 mt-0.5">
+            <div className="mt-0.5">
               Resetting will clear the currently loaded trip expenses and initialize a clean blank workspace.
             </div>
           </div>
         </div>
 
         {/* Info Card */}
-        <div className="p-3.5 rounded-xl border bg-teal-50/50 border-teal-800 flex items-start gap-3">
+        <div className="p-3.5 rounded-xl border bg-[var(--c-tealSoft)] border-[var(--c-teal)] flex items-start gap-3">
           <div className="w-8 h-8 rounded-lg bg-[var(--c-teal)] text-[var(--c-teal-contrast-text)] flex items-center justify-center shrink-0">
             <Plus size={16} />
           </div>
@@ -55,7 +55,7 @@ export function ResetTripModal({ onConfirmReset, onClose }: ResetTripModalProps)
               onConfirmReset("clean_scratch");
               onClose();
             }}
-            className="px-4 py-2 text-xs font-bold text-[var(--c-teal-contrast-text)] bg-rose-700 hover:bg-rose-800 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 text-xs font-bold text-[var(--c-teal-contrast-text)] bg-[var(--c-rust)] hover:opacity-90 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCcw size={14} />
             <span>Confirm & Reset</span>

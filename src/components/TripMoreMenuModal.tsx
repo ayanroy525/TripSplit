@@ -42,13 +42,13 @@ const sectionLabelStyle: React.CSSProperties = {
   fontWeight: 800,
   textTransform: "uppercase",
   letterSpacing: "0.06em",
-  color: "var(--c-inkSoft, #6B7280)",
+  color: "var(--c-inkSoft, #776C5C)",
   paddingLeft: 4,
 };
 
 const sectionCardStyle: React.CSSProperties = {
-  background: "var(--c-card, #FFFFFF)",
-  border: "1px solid var(--c-line, #E5E7EB)",
+  background: "var(--c-card, #FFFDF8)",
+  border: "1px solid var(--c-line, #E3D9C8)",
   borderRadius: 16,
   overflow: "hidden",
 };
@@ -93,9 +93,7 @@ export function TripMoreMenuModal({
       style={{
         position: "fixed",
         inset: 0,
-        backgroundColor: "rgba(15, 23, 42, 0.55)",
-        backdropFilter: "blur(6px)",
-        WebkitBackdropFilter: "blur(6px)",
+        backgroundColor: "var(--c-modal-overlay, rgba(35, 28, 20, 0.55))",
         zIndex: 9999,
         display: "flex",
         alignItems: "stretch",
@@ -108,15 +106,15 @@ export function TripMoreMenuModal({
     >
       <div
         style={{
-          backgroundColor: "var(--c-paper, #F6F8F7)",
-          borderLeft: "1px solid var(--c-line, #E5E7EB)",
+          backgroundColor: "var(--c-paper, #F6F1E6)",
+          borderLeft: "1px solid var(--c-line, #E3D9C8)",
           width: "100%",
           maxWidth: 420,
           height: "100vh",
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
-          boxShadow: "-12px 0 35px rgba(0, 0, 0, 0.18)",
+          boxShadow: "-12px 0 35px rgba(24, 19, 13, 0.20)",
           animation: "slideInRight 0.22s cubic-bezier(0.16, 1, 0.3, 1)",
         }}
       >
@@ -124,11 +122,11 @@ export function TripMoreMenuModal({
         <div
           style={{
             padding: "16px 20px",
-            borderBottom: "1px solid var(--c-line, #E5E7EB)",
+            borderBottom: "1px solid var(--c-line, #E3D9C8)",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            background: "var(--c-card, #FFFFFF)",
+            background: "var(--c-card, #FFFDF8)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -137,8 +135,8 @@ export function TripMoreMenuModal({
                 width: 38,
                 height: 38,
                 borderRadius: 12,
-                background: "var(--c-tealSoft, #E6F7F2)",
-                color: "var(--c-teal, #0F9F86)",
+                background: "var(--c-tealSoft, rgba(31, 98, 89, 0.10))",
+                color: "var(--c-teal, #1F6259)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -152,7 +150,7 @@ export function TripMoreMenuModal({
                 style={{
                   fontSize: 16,
                   fontWeight: 800,
-                  color: "var(--c-ink, #17202A)",
+                  color: "var(--c-ink, #2A241D)",
                   margin: 0,
                   lineHeight: 1.2,
                   letterSpacing: "-0.01em",
@@ -163,7 +161,7 @@ export function TripMoreMenuModal({
               <div
                 style={{
                   fontSize: 12,
-                  color: "var(--c-inkSoft, #6B7280)",
+                  color: "var(--c-inkSoft, #776C5C)",
                   fontWeight: 500,
                   marginTop: 2,
                 }}
@@ -181,9 +179,9 @@ export function TripMoreMenuModal({
               width: 36,
               height: 36,
               borderRadius: "50%",
-              border: "1px solid var(--c-line, #E5E7EB)",
-              background: "var(--c-paper, #F6F8F7)",
-              color: "var(--c-inkSoft, #6B7280)",
+              border: "1px solid var(--c-line, #E3D9C8)",
+              background: "var(--c-paper, #F6F1E6)",
+              color: "var(--c-inkSoft, #776C5C)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -220,8 +218,8 @@ export function TripMoreMenuModal({
 
             <div
               style={{
-                background: "var(--c-card, #FFFFFF)",
-                border: "1px solid var(--c-line, #E5E7EB)",
+                background: "var(--c-card, #FFFDF8)",
+                border: "1px solid var(--c-line, #E3D9C8)",
                 borderRadius: 16,
                 padding: "14px 16px",
                 display: "flex",
@@ -235,7 +233,7 @@ export function TripMoreMenuModal({
                   style={{
                     fontSize: 15,
                     fontWeight: 800,
-                    color: "var(--c-ink, #17202A)",
+                    color: "var(--c-ink, #2A241D)",
                     whiteSpace: "nowrap",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
@@ -243,7 +241,7 @@ export function TripMoreMenuModal({
                 >
                   🌴 {trip?.title || "No Active Trip"}
                 </div>
-                <div style={{ fontSize: 12, color: "var(--c-inkSoft, #6B7280)", marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: "var(--c-inkSoft, #776C5C)", marginTop: 2 }}>
                   {trip ? `${trip.location} · ${trip.members.length} members` : "No trip selected"}
                 </div>
               </div>
@@ -258,9 +256,9 @@ export function TripMoreMenuModal({
                   gap: 6,
                   padding: "8px 12px",
                   borderRadius: 10,
-                  border: "1px solid var(--c-line, #E5E7EB)",
-                  background: "var(--c-paper, #F6F8F7)",
-                  color: "var(--c-ink, #17202A)",
+                  border: "1px solid var(--c-line, #E3D9C8)",
+                  background: "var(--c-paper, #F6F1E6)",
+                  color: "var(--c-ink, #2A241D)",
                   fontSize: 12,
                   fontWeight: 700,
                   cursor: "pointer",
@@ -268,7 +266,7 @@ export function TripMoreMenuModal({
                   transition: "background 0.15s ease",
                 }}
               >
-                <Compass size={14} color="var(--c-teal, #0F9F86)" />
+                <Compass size={14} color="var(--c-teal, #1F6259)" />
                 <span>Switch Trip</span>
               </button>
             </div>
@@ -281,9 +279,9 @@ export function TripMoreMenuModal({
               <MenuActionRow
                 id="btn-menu-open-whatsapp"
                 onClick={runAction(onOpenWhatsAppAlerts)}
-                icon={<MessageCircle size={18} color="#25D366" />}
-                iconBg="#E7F8EE"
-                iconColor="#25D366"
+                icon={<MessageCircle size={18} color="var(--c-wa-border, #3D8B5D)" />}
+                iconBg="var(--c-wa-bg, #E8F3EB)"
+                iconColor="var(--c-wa-border, #3D8B5D)"
                 title="WhatsApp Group Alerts"
                 subtitle="One-click expense & payment updates"
                 showDivider
@@ -292,8 +290,8 @@ export function TripMoreMenuModal({
                 id="btn-menu-open-invite"
                 onClick={runAction(onOpenInviteModal)}
                 icon={<UserPlus size={18} />}
-                iconBg="var(--c-tealSoft, #E6F7F2)"
-                iconColor="var(--c-teal, #0F9F86)"
+                iconBg="var(--c-tealSoft, rgba(31, 98, 89, 0.10))"
+                iconColor="var(--c-teal, #1F6259)"
                 title="Invite Friends"
                 subtitle="Share trip link or QR code"
                 showDivider
@@ -302,12 +300,12 @@ export function TripMoreMenuModal({
                 id="btn-menu-open-members"
                 onClick={runAction(onOpenMembersModal)}
                 icon={<Users size={18} />}
-                iconBg="var(--c-paper, #F6F8F7)"
-                iconColor="var(--c-ink, #17202A)"
+                iconBg="var(--c-paper, #F6F1E6)"
+                iconColor="var(--c-ink, #2A241D)"
                 title="Manage Members"
                 subtitle={`${trip?.members?.length || 0} members · roles & UPI`}
                 trailing={
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "var(--c-inkSoft, #6B7280)" }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "var(--c-inkSoft, #776C5C)" }}>
                     {trip?.members?.length || 0}
                   </span>
                 }
@@ -323,8 +321,8 @@ export function TripMoreMenuModal({
                 id="btn-menu-open-share"
                 onClick={runAction(onOpenShareModal)}
                 icon={<Share2 size={18} />}
-                iconBg="var(--c-tealSoft, #E6F7F2)"
-                iconColor="var(--c-teal, #0F9F86)"
+                iconBg="var(--c-tealSoft, rgba(31, 98, 89, 0.10))"
+                iconColor="var(--c-teal, #1F6259)"
                 title="Share & Export Balance Sheet"
                 subtitle="PDF, Excel & WhatsApp summaries"
                 showDivider
@@ -333,8 +331,8 @@ export function TripMoreMenuModal({
                 id="btn-menu-open-notifications"
                 onClick={runAction(onOpenNotificationsModal)}
                 icon={<Bell size={18} />}
-                iconBg="var(--c-paper, #F6F8F7)"
-                iconColor="var(--c-ink, #17202A)"
+                iconBg="var(--c-paper, #F6F1E6)"
+                iconColor="var(--c-ink, #2A241D)"
                 title="Notifications"
                 subtitle="Push, WhatsApp & in-app alerts"
                 showDivider={Boolean(onNavigateToAnalytics || onNavigateToActivity || onOpenHealthModal)}
@@ -344,8 +342,8 @@ export function TripMoreMenuModal({
                   id="btn-menu-open-analytics"
                   onClick={runAction(onNavigateToAnalytics)}
                   icon={<TrendingUp size={18} />}
-                  iconBg="rgba(99, 102, 241, 0.12)"
-                  iconColor="#6366F1"
+                  iconBg="var(--c-infoSoft, rgba(63, 108, 138, 0.12))"
+                  iconColor="var(--c-info, #3F6C8A)"
                   title="Spending Analytics"
                   subtitle="Category breakdown & spending charts"
                   showDivider={Boolean(onNavigateToActivity || onOpenHealthModal)}
@@ -356,8 +354,8 @@ export function TripMoreMenuModal({
                   id="btn-menu-open-activity"
                   onClick={runAction(onNavigateToActivity)}
                   icon={<Clock size={18} />}
-                  iconBg="rgba(234, 179, 8, 0.12)"
-                  iconColor="#EAB308"
+                  iconBg="var(--c-badge-yellow-bg, rgba(192, 122, 30, 0.14))"
+                  iconColor="var(--c-marigoldDark, #96560E)"
                   title="Activity Audit Trail"
                   subtitle="Chronological record of edits and payments"
                   showDivider={Boolean(onOpenHealthModal)}
@@ -368,8 +366,8 @@ export function TripMoreMenuModal({
                   id="btn-menu-open-system-health"
                   onClick={runAction(onOpenHealthModal)}
                   icon={<Activity size={18} />}
-                  iconBg="rgba(45, 212, 191, 0.12)"
-                  iconColor="#14B8A6"
+                  iconBg="var(--c-tealSoft, rgba(31, 98, 89, 0.10))"
+                  iconColor="var(--c-teal, #1F6259)"
                   title={
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                       <span>System Health & DB</span>
@@ -378,8 +376,8 @@ export function TripMoreMenuModal({
                           fontSize: 10,
                           padding: "1px 6px",
                           borderRadius: 6,
-                          background: "rgba(16, 185, 129, 0.15)",
-                          color: "#10B981",
+                          background: "var(--c-positiveSoft, rgba(46, 125, 82, 0.10))",
+                          color: "var(--c-positive, #2E7D52)",
                           fontWeight: 700,
                           letterSpacing: "0.02em",
                         }}
@@ -399,8 +397,8 @@ export function TripMoreMenuModal({
             <span style={sectionLabelStyle}>App Settings</span>
             <div
               style={{
-                background: "var(--c-card, #FFFFFF)",
-                border: "1px solid var(--c-line, #E5E7EB)",
+                background: "var(--c-card, #FFFDF8)",
+                border: "1px solid var(--c-line, #E3D9C8)",
                 borderRadius: 16,
                 overflow: "visible",
               }}
@@ -416,10 +414,10 @@ export function TripMoreMenuModal({
                 }}
               >
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: "var(--c-ink, #17202A)" }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: "var(--c-ink, #2A241D)" }}>
                     App Theme
                   </div>
-                  <div style={{ fontSize: 12, color: "var(--c-inkSoft, #6B7280)" }}>
+                  <div style={{ fontSize: 12, color: "var(--c-inkSoft, #776C5C)" }}>
                     Switch between light and dark
                   </div>
                 </div>
@@ -433,11 +431,11 @@ export function TripMoreMenuModal({
         <div
           style={{
             padding: "14px 20px",
-            borderTop: "1px solid var(--c-line, #E5E7EB)",
-            background: "var(--c-card, #FFFFFF)",
+            borderTop: "1px solid var(--c-line, #E3D9C8)",
+            background: "var(--c-card, #FFFDF8)",
             textAlign: "center",
             fontSize: 12,
-            color: "var(--c-inkSoft, #6B7280)",
+            color: "var(--c-inkSoft, #776C5C)",
             fontWeight: 500,
           }}
         >

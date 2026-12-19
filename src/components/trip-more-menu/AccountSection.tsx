@@ -24,7 +24,7 @@ export function AccountSection({
           fontWeight: 800,
           textTransform: "uppercase",
           letterSpacing: "0.06em",
-          color: "var(--c-inkSoft, #6B7280)",
+          color: "var(--c-inkSoft, #776C5C)",
           paddingLeft: 4,
         }}
       >
@@ -33,8 +33,8 @@ export function AccountSection({
 
       <div
         style={{
-          background: "var(--c-card, #FFFFFF)",
-          border: "1px solid var(--c-line, #E5E7EB)",
+          background: "var(--c-card, #FFFDF8)",
+          border: "1px solid var(--c-line, #E3D9C8)",
           borderRadius: 16,
           overflow: "hidden",
         }}
@@ -67,19 +67,19 @@ export function AccountSection({
               size={40}
             />
             <div>
-              <div style={{ fontSize: 14.5, fontWeight: 700, color: "var(--c-ink, #17202A)" }}>
+              <div style={{ fontSize: 14.5, fontWeight: 700, color: "var(--c-ink, #2A241D)" }}>
                 {authUser?.name || "Logged In User"}
               </div>
-              <div style={{ fontSize: 12, color: "var(--c-inkSoft, #6B7280)", marginTop: 1 }}>
+              <div style={{ fontSize: 12, color: "var(--c-inkSoft, #776C5C)", marginTop: 1 }}>
                 {authUser?.email || "Manage profile & settings"}
               </div>
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--c-teal, #0F9F86)" }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--c-teal, #1F6259)" }}>
               Edit
             </span>
-            <ChevronRight size={16} color="var(--c-inkSoft, #6B7280)" />
+            <ChevronRight size={16} color="var(--c-inkSoft, #776C5C)" />
           </div>
         </button>
 
@@ -93,11 +93,11 @@ export function AccountSection({
             alignItems: "center",
             justifyContent: "space-between",
             padding: "11px 16px",
-            background: "rgba(220, 38, 38, 0.05)",
+            background: "var(--c-rustSoft, rgba(180, 67, 47, 0.10))",
             border: "none",
-            borderTop: "1px solid var(--c-line, #E5E7EB)",
+            borderTop: "1px solid var(--c-line, #E3D9C8)",
             cursor: "pointer",
-            color: "var(--c-rust, #DC2626)",
+            color: "var(--c-rust, #B4432F)",
             fontSize: 13,
             fontWeight: 700,
             transition: "background 0.15s ease",
@@ -107,7 +107,7 @@ export function AccountSection({
             <LogOut size={15} />
             <span>Log Out ({authUser?.name || "User"})</span>
           </div>
-          <ChevronRight size={15} color="var(--c-rust, #DC2626)" />
+          <ChevronRight size={15} color="var(--c-rust, #B4432F)" />
         </button>
       </div>
     </div>

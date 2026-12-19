@@ -37,7 +37,7 @@ export function MenuActionRow({
         padding: "14px 16px",
         background: "transparent",
         border: "none",
-        borderBottom: showDivider ? "1px solid var(--c-line, #E5E7EB)" : "none",
+        borderBottom: showDivider ? "1px solid var(--c-line, #E3D9C8)" : "none",
         cursor: "pointer",
         textAlign: "left",
         transition: "background 0.15s ease",
@@ -64,7 +64,7 @@ export function MenuActionRow({
             style={{
               fontSize: 14,
               fontWeight: 700,
-              color: "var(--c-ink, #17202A)",
+              color: "var(--c-ink, #2A241D)",
             }}
           >
             {title}
@@ -72,7 +72,7 @@ export function MenuActionRow({
           <div
             style={{
               fontSize: 12,
-              color: "var(--c-inkSoft, #6B7280)",
+              color: "var(--c-inkSoft, #776C5C)",
             }}
           >
             {subtitle}
@@ -82,7 +82,7 @@ export function MenuActionRow({
 
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         {trailing}
-        <ChevronRight size={16} color="var(--c-inkSoft, #6B7280)" />
+        <ChevronRight size={16} color="var(--c-inkSoft, #776C5C)" />
       </div>
     </button>
   );

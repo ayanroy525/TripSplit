@@ -297,7 +297,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         title: payload.title,
         body: payload.body,
         actorName: payload.actorName,
-        actorAvatarColor: payload.actorAvatarColor || "#E39A2D",
+        actorAvatarColor: payload.actorAvatarColor || "#A94F2C",
         amount: payload.amount,
         currency: payload.currency || "INR",
         relatedId: payload.relatedId,

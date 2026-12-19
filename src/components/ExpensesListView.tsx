@@ -53,15 +53,6 @@ const CATEGORY_ICONS: Record<string, any> = {
   Others: MoreHorizontal,
 };
 
-const CATEGORY_COLORS: Record<string, { bg: string; text: string }> = {
-  Food: { bg: "#FEF3C7", text: "#92400E" },
-  Transport: { bg: "#DBEAFE", text: "#1E40AF" },
-  Accommodation: { bg: "#E0E7FF", text: "#3730A3" },
-  Activities: { bg: "#FCE7F3", text: "#9D174D" },
-  Shopping: { bg: "#F3E8FF", text: "#6B21A8" },
-  Groceries: { bg: "#DCFCE7", text: "#166534" },
-  Others: { bg: "#F1F5F9", text: "#334155" },
-};
 
 export function ExpensesListView({
   expenses,
@@ -270,7 +261,7 @@ export function ExpensesListView({
       {/* 3. Expenses List Cards */}
       {filteredExpenses.length === 0 ? (
         <div className="bg-[var(--c-card)] border border-[var(--c-line)] rounded-2xl p-10 text-center flex flex-col items-center justify-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-teal-50 text-[var(--c-teal)] flex items-center justify-center">
+          <div className="w-12 h-12 rounded-2xl bg-[var(--c-tealSoft)] text-[var(--c-teal)] flex items-center justify-center">
             <Receipt size={24} />
           </div>
           <div>
@@ -307,7 +298,7 @@ export function ExpensesListView({
               const isExpanded = expandedId === expense.id;
               const meta = getCategoryMeta(expense.category, expense.title);
               const Icon = meta.icon;
-              const colors = { bg: meta.bg || "#F1F5F9", text: meta.text || meta.color };
+              const colors = { bg: meta.bg || "var(--c-cat-other-bg, #EFEAE0)", text: meta.text || meta.color };
 
               // Payer resolution
               let payerLabel = "";
@@ -442,7 +433,7 @@ export function ExpensesListView({
                                 return (
                                   <div key={pid} className="flex items-center justify-between text-[11px] p-1.5 bg-[var(--c-paperDark)] rounded-md border border-[var(--c-line)]">
                                     <span className="text-[var(--c-inkSoft)] font-medium truncate mr-1">{m?.name || pid}:</span>
-                                    <span className="font-bold text-emerald-700 shrink-0">{money(amt, currency)}</span>
+                                    <span className="font-bold text-[var(--c-positive)] shrink-0">{money(amt, currency)}</span>
                                   </div>
                                 );
                               })}
@@ -491,7 +482,7 @@ export function ExpensesListView({
                                             >
                                               <Avatar
                                                 name={m?.name || pid}
-                                                color={m?.avatarColor || "#0F6B65"}
+                                                color={m?.avatarColor || "#1F6259"}
                                                 size={16}
                                               />
                                             </span>
@@ -530,21 +521,21 @@ export function ExpensesListView({
                                   key={pid}
                                   className={`p-2 rounded-lg flex items-center justify-between ${
                                     isMe
-                                      ? "bg-teal-50 border border-teal-200 font-bold"
+                                      ? "bg-[var(--c-tealSoft)] border border-[var(--c-teal)] font-bold"
                                       : "bg-[var(--c-card)] border border-[var(--c-line)]"
                                   }`}
                                 >
                                   <div className="flex items-center gap-1.5 truncate">
-                                    <Avatar name={m?.name || pid} color={m?.avatarColor || "#0F6B65"} size={18} />
+                                    <Avatar name={m?.name || pid} color={m?.avatarColor || "#1F6259"} size={18} />
                                     <span className="truncate">{m?.name || pid}</span>
                                     {isMe && <span className="text-[10px] text-[var(--c-teal)]">(You)</span>}
                                     {shareWeight != null && (
-                                      <span className="text-[10px] px-1 py-0.2 rounded bg-amber-50 text-amber-800 font-bold border border-amber-200">
+                                      <span className="text-[10px] px-1 py-0.2 rounded bg-[var(--c-badge-yellow-bg)] text-[var(--c-marigoldDark)] font-bold border border-[var(--c-marigold)]">
                                         {shareWeight}x
                                       </span>
                                     )}
                                     {sharePct != null && (
-                                      <span className="text-[10px] px-1 py-0.2 rounded bg-sky-50 text-sky-800 font-bold border border-sky-200">
+                                      <span className="text-[10px] px-1 py-0.2 rounded bg-[var(--c-infoSoft)] text-[var(--c-info)] font-bold border border-[var(--c-info)]">
                                         {sharePct}%
                                       </span>
                                     )}
@@ -565,7 +556,7 @@ export function ExpensesListView({
                       <button
                         type="button"
                         onClick={() => setExpandedId(isExpanded ? null : expense.id)}
-                        className="text-xs font-semibold text-[var(--c-teal)] hover:text-teal-950 flex items-center gap-1 cursor-pointer"
+                        className="text-xs font-semibold text-[var(--c-teal)] hover:text-[var(--c-tealDark)] flex items-center gap-1 cursor-pointer"
                       >
                         <span>{isExpanded ? "Hide Details" : "View Split Details"}</span>
                         {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}

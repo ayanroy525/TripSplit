@@ -60,7 +60,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [avatarColor, setAvatarColor] = useState(PRESET_AVATAR_PALETTE[0] || "#E39A2D");
+  const [avatarColor, setAvatarColor] = useState(PRESET_AVATAR_PALETTE[0] || "#A94F2C");
   const [bio, setBio] = useState("");
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [isSigningUp, setIsSigningUp] = useState(false);
@@ -200,14 +200,11 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         className="px-3.5 py-2.5 sm:px-6 sm:py-3.5 sticky top-0 z-30"
         style={{
           borderBottom: `1px solid ${C.line}`,
-          background: "var(--c-glass-header, rgba(255, 255, 255, 0.82))",
-          backdropFilter: "blur(18px)",
-          WebkitBackdropFilter: "blur(18px)",
+          background: "var(--c-glass-header, rgba(246, 241, 230, 0.94))",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
           gap: 8,
-          boxShadow: "0 4px 20px rgba(0, 0, 0, 0.04)",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
@@ -216,15 +213,14 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               width: 38,
               height: 38,
               borderRadius: 12,
-              background: "linear-gradient(135deg, #0D7A72 0%, #14B8A6 100%)",
+              background: "var(--c-card, #FFFDF8)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#ffffff",
-              boxShadow: "0 6px 16px rgba(20, 184, 166, 0.32)",
               flexShrink: 0,
               overflow: "hidden",
-              border: "1px solid rgba(45, 212, 191, 0.35)",
+              border: `1px solid ${C.line}`,
+              boxShadow: "var(--c-card-shadow)",
             }}
           >
             <img
@@ -301,14 +297,14 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           <div
             className="order-2 lg:order-1 p-5 sm:p-8"
             style={{
-              background: "var(--c-hero-surface, linear-gradient(140deg, #072227 0%, #0C4341 52%, #082B31 100%))",
-              border: "1px solid var(--c-hero-border, rgba(45, 212, 191, 0.32))",
+              background: "var(--c-hero-surface, linear-gradient(140deg, #243A34 0%, #1B2C28 100%))",
+              border: "1px solid var(--c-hero-border, rgba(246, 241, 230, 0.14))",
               borderRadius: 24,
               display: "flex",
               flexDirection: "column",
               justifyContent: "space-between",
-              boxShadow: "0 22px 48px -12px rgba(6, 28, 33, 0.35)",
-              color: "#F8FAFC",
+              boxShadow: "0 22px 48px -18px rgba(27, 44, 40, 0.38)",
+              color: "var(--c-hero-text, #F7F1E5)",
               minWidth: 0,
               position: "relative",
               overflow: "hidden",
@@ -320,20 +316,20 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 6,
-                  background: "rgba(251, 191, 36, 0.14)",
-                  border: "1px solid rgba(251, 191, 36, 0.45)",
+                  background: "rgba(234, 180, 103, 0.12)",
+                  border: "1px solid rgba(234, 180, 103, 0.35)",
                   borderRadius: 8,
                   padding: "5px 11px",
                   fontSize: 11,
                   fontWeight: 800,
-                  letterSpacing: "0.04em",
+                  letterSpacing: "0.06em",
                   textTransform: "uppercase",
-                  color: "#FBBF24",
+                  color: "var(--c-hero-accent, #EAB467)",
                   marginBottom: 16,
                 }}
               >
                 <Sparkles size={13} />
-                <span>Next-Gen Group Travel Ledger</span>
+                <span>Group travel ledger</span>
               </div>
 
               <h2
@@ -343,7 +339,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   fontWeight: 800,
                   lineHeight: 1.18,
                   letterSpacing: "-0.02em",
-                  color: "#F8FAFC",
+                  color: "var(--c-hero-text, #F7F1E5)",
                   margin: "0 0 12px 0",
                   textWrap: "balance" as any,
                 }}
@@ -354,7 +350,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 style={{
                   fontSize: 13.5,
                   lineHeight: 1.6,
-                  color: "#CBD5E1",
+                  color: "var(--c-hero-muted, #C7BEAD)",
                   margin: "0 0 22px 0",
                 }}
               >
@@ -370,8 +366,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     gap: 12,
                     padding: "12px 14px",
                     borderRadius: 16,
-                    background: "rgba(255, 255, 255, 0.06)",
-                    border: "1px solid rgba(255, 255, 255, 0.11)",
+                    background: "var(--c-hero-panel, rgba(247, 241, 229, 0.06))",
+                    border: "1px solid var(--c-hero-panel-border, rgba(247, 241, 229, 0.12))",
                   }}
                 >
                   <div
@@ -379,21 +375,21 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       width: 36,
                       height: 36,
                       borderRadius: 11,
-                      background: "rgba(45, 212, 191, 0.16)",
+                      background: "rgba(234, 180, 103, 0.14)",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      color: "#2DD4BF",
+                      color: "var(--c-hero-accent, #EAB467)",
                       flexShrink: 0,
                     }}
                   >
                     <CheckCircle2 size={18} />
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 800, color: "#F8FAFC" }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, color: "var(--c-hero-text, #F7F1E5)" }}>
                       Manual Settlement & Receiver Confirmation
                     </div>
-                    <div style={{ fontSize: 12, color: "#CBD5E1", marginTop: 2, lineHeight: 1.45 }}>
+                    <div style={{ fontSize: 12, color: "var(--c-hero-muted, #C7BEAD)", marginTop: 2, lineHeight: 1.45 }}>
                       Record offline cash or bank payments with two-party recipient confirmation and full audit trails.
                     </div>
                   </div>
@@ -406,8 +402,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     gap: 12,
                     padding: "12px 14px",
                     borderRadius: 16,
-                    background: "rgba(255, 255, 255, 0.06)",
-                    border: "1px solid rgba(255, 255, 255, 0.11)",
+                    background: "var(--c-hero-panel, rgba(247, 241, 229, 0.06))",
+                    border: "1px solid var(--c-hero-panel-border, rgba(247, 241, 229, 0.12))",
                   }}
                 >
                   <div
@@ -415,21 +411,21 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       width: 36,
                       height: 36,
                       borderRadius: 11,
-                      background: "rgba(251, 191, 36, 0.16)",
+                      background: "rgba(234, 180, 103, 0.14)",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      color: "#FBBF24",
+                      color: "var(--c-hero-accent, #EAB467)",
                       flexShrink: 0,
                     }}
                   >
                     <Bell size={18} />
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 800, color: "#F8FAFC" }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, color: "var(--c-hero-text, #F7F1E5)" }}>
                       Instant Real-Time Updates
                     </div>
-                    <div style={{ fontSize: 12, color: "#CBD5E1", marginTop: 2, lineHeight: 1.45 }}>
+                    <div style={{ fontSize: 12, color: "var(--c-hero-muted, #C7BEAD)", marginTop: 2, lineHeight: 1.45 }}>
                       Everyone in the group sees new bills, balance adjustments, and payments synchronously.
                     </div>
                   </div>
@@ -442,8 +438,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     gap: 12,
                     padding: "12px 14px",
                     borderRadius: 16,
-                    background: "rgba(255, 255, 255, 0.06)",
-                    border: "1px solid rgba(255, 255, 255, 0.11)",
+                    background: "var(--c-hero-panel, rgba(247, 241, 229, 0.06))",
+                    border: "1px solid var(--c-hero-panel-border, rgba(247, 241, 229, 0.12))",
                   }}
                 >
                   <div
@@ -451,21 +447,21 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       width: 36,
                       height: 36,
                       borderRadius: 11,
-                      background: "rgba(74, 222, 128, 0.16)",
+                      background: "rgba(234, 180, 103, 0.14)",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      color: "#4ADE80",
+                      color: "var(--c-hero-accent, #EAB467)",
                       flexShrink: 0,
                     }}
                   >
                     <MessageCircle size={18} />
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 800, color: "#F8FAFC" }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, color: "var(--c-hero-text, #F7F1E5)" }}>
                       WhatsApp 1-Click Broadcasts
                     </div>
-                    <div style={{ fontSize: 12, color: "#CBD5E1", marginTop: 2, lineHeight: 1.45 }}>
+                    <div style={{ fontSize: 12, color: "var(--c-hero-muted, #C7BEAD)", marginTop: 2, lineHeight: 1.45 }}>
                       Send formatted balance sheets and payment reminders directly to group chats.
                     </div>
                   </div>
@@ -479,8 +475,6 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             className="order-1 lg:order-2 p-5 sm:p-8"
             style={{
               background: C.card,
-              backdropFilter: "blur(20px)",
-              WebkitBackdropFilter: "blur(20px)",
               border: `1px solid ${C.line}`,
               borderRadius: 24,
               display: "flex",
@@ -522,7 +516,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   alignItems: "center",
                   justifyContent: "center",
                   gap: 6,
-                  boxShadow: activeTab === "login" ? "0 4px 12px rgba(0,0,0,0.08)" : "none",
+                  boxShadow: activeTab === "login" ? "0 1px 3px rgba(42, 36, 29, 0.10)" : "none",
                   transition: "all 0.2s ease",
                 }}
               >
@@ -552,7 +546,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   alignItems: "center",
                   justifyContent: "center",
                   gap: 6,
-                  boxShadow: activeTab === "signup" ? "0 4px 12px rgba(0,0,0,0.08)" : "none",
+                  boxShadow: activeTab === "signup" ? "0 1px 3px rgba(42, 36, 29, 0.10)" : "none",
                   transition: "all 0.2s ease",
                 }}
               >
@@ -565,7 +559,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             {error && (
               <div
                 style={{
-                  background: "rgba(194, 84, 58, 0.12)",
+                  background: "var(--c-rustSoft, rgba(180, 67, 47, 0.10))",
                   border: `1.5px solid ${C.rust}`,
                   borderRadius: 10,
                   padding: "12px 14px",
@@ -628,7 +622,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                                     email: loginEmail.trim().toLowerCase(),
                                     phone: !loginEmail.includes("@") ? loginEmail.trim() : undefined,
                                     password: loginPassword,
-                                    avatarColor: PRESET_AVATAR_PALETTE[0] || "#E39A2D",
+                                    avatarColor: PRESET_AVATAR_PALETTE[0] || "#A94F2C",
                                     bio: "Travel Enthusiast",
                                   });
                                   if (res.success && onSuccess) {
@@ -641,8 +635,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                                 }
                               }}
                               style={{
-                                background: C.marigold,
-                                color: "#ffffff",
+                                background: C.marigoldDark,
+                                color: "var(--c-teal-contrast-text, #FFFDF8)",
                                 border: "none",
                                 borderRadius: 8,
                                 padding: "7px 14px",
@@ -652,7 +646,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                                 display: "inline-flex",
                                 alignItems: "center",
                                 gap: 6,
-                                boxShadow: "0 2px 6px rgba(217, 119, 6, 0.3)",
+                                boxShadow: "0 1px 2px rgba(42, 36, 29, 0.12)",
                               }}
                             >
                               <UserPlus size={14} />
@@ -677,7 +671,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                               }
                             }}
                             style={{
-                              background: "rgba(227, 154, 45, 0.15)",
+                              background: "var(--c-badge-yellow-bg, rgba(192, 122, 30, 0.14))",
                               color: C.marigoldDark,
                               border: `1px solid ${C.marigold}`,
                               borderRadius: 8,
@@ -879,8 +873,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   className="hover:brightness-105 active:scale-[0.99] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                   style={{
                     marginTop: 8,
-                    background: "linear-gradient(135deg, #E5850B 0%, #C26A05 100%)",
-                    color: "#ffffff",
+                    background: C.teal,
+                    color: C.tealContrastText,
                     border: "none",
                     borderRadius: 14,
                     padding: "13.5px",
@@ -891,7 +885,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 8,
-                    boxShadow: "0 8px 24px -4px rgba(229, 133, 11, 0.4)",
+                    boxShadow: "0 1px 2px rgba(42, 36, 29, 0.12)",
                   }}
                 >
                   <LogIn size={16} />
@@ -905,7 +899,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               <form onSubmit={handleResetPasswordSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                 <div
                   style={{
-                    background: "rgba(227, 154, 45, 0.08)",
+                    background: "var(--c-badge-yellow-bg, rgba(192, 122, 30, 0.14))",
                     border: `1px solid ${C.line}`,
                     borderRadius: 12,
                     padding: 14,
@@ -919,7 +913,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       width: 36,
                       height: 36,
                       borderRadius: 10,
-                      background: "rgba(227, 154, 45, 0.15)",
+                      background: "color-mix(in srgb, var(--c-marigold) 18%, transparent)",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -942,7 +936,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 {resetSuccessMsg && (
                   <div
                     style={{
-                      background: "rgba(15, 107, 101, 0.1)",
+                      background: "var(--c-tealSoft, rgba(31, 98, 89, 0.10))",
                       border: `1.5px solid ${C.teal}`,
                       borderRadius: 10,
                       padding: "12px 14px",
@@ -963,7 +957,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 {resetErrorDetails && (
                   <div
                     style={{
-                      background: "rgba(194, 84, 58, 0.08)",
+                      background: "var(--c-rustSoft, rgba(180, 67, 47, 0.10))",
                       border: `1.5px solid ${C.rust}`,
                       borderRadius: 10,
                       padding: "12px 14px",
@@ -978,7 +972,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                       <AlertCircle size={17} style={{ flexShrink: 0 }} />
                       <span>Notice</span>
                     </div>
-                    <div style={{ fontFamily: "monospace", fontSize: 11.5, background: "rgba(0,0,0,0.04)", padding: "6px 8px", borderRadius: 6, wordBreak: "break-all" }}>
+                    <div style={{ fontFamily: "monospace", fontSize: 11.5, background: "var(--c-paperDark, #EFE8DA)", padding: "6px 8px", borderRadius: 6, wordBreak: "break-all" }}>
                       <strong>Code:</strong> {resetErrorDetails.code || "unknown"}
                       <br />
                       <strong>Message:</strong> {resetErrorDetails.message || "none"}
@@ -1034,7 +1028,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   style={{
                     marginTop: 4,
                     background: C.marigoldDark,
-                    color: "#ffffff",
+                    color: "var(--c-teal-contrast-text, #FFFDF8)",
                     border: "none",
                     borderRadius: 12,
                     padding: "13px",
@@ -1045,7 +1039,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 8,
-                    boxShadow: "0 4px 12px rgba(227, 154, 45, 0.3)",
+                    boxShadow: "0 1px 2px rgba(42, 36, 29, 0.12)",
                     opacity: isResetting ? 0.7 : 1,
                   }}
                 >
@@ -1352,8 +1346,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                   className="hover:brightness-105 active:scale-[0.99] transition-all"
                   style={{
                     marginTop: 6,
-                    background: "linear-gradient(135deg, #0D7A72 0%, #14B8A6 100%)",
-                    color: "#ffffff",
+                    background: C.marigoldDark,
+                    color: "var(--c-teal-contrast-text, #FFFDF8)",
                     border: "none",
                     borderRadius: 14,
                     padding: "13px",
@@ -1364,7 +1358,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 8,
-                    boxShadow: "0 8px 24px -4px rgba(20, 184, 166, 0.38)",
+                    boxShadow: "0 1px 2px rgba(42, 36, 29, 0.12)",
                     opacity: isSigningUp ? 0.7 : 1,
                   }}
                 >
@@ -1394,8 +1388,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           justifyContent: "center",
           flexWrap: "wrap",
           gap: 12,
-          background: "var(--c-glass-header, rgba(255, 255, 255, 0.82))",
-          backdropFilter: "blur(14px)",
+          background: "var(--c-glass-header, rgba(246, 241, 230, 0.94))",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>

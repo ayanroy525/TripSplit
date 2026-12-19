@@ -158,8 +158,8 @@ export function ShareExportModal({
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: "#25D36618",
-                color: "#128C7E",
+                background: "var(--c-wa-bg, #E8F3EB)",
+                color: "var(--c-wa-text, #1E5B36)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -203,8 +203,8 @@ export function ShareExportModal({
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: "#10B98118",
-                color: "#059669",
+                background: "var(--c-positiveSoft, rgba(46, 125, 82, 0.10))",
+                color: "var(--c-positive, #2E7D52)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -214,7 +214,7 @@ export function ShareExportModal({
               {isExportingExcel ? (
                 <Loader2 size={18} className="animate-spin" />
               ) : excelSuccess ? (
-                <Check size={18} color="#059669" />
+                <Check size={18} color="var(--c-positive, #2E7D52)" />
               ) : (
                 <FileSpreadsheet size={18} />
               )}
@@ -254,8 +254,8 @@ export function ShareExportModal({
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: "#EF444418",
-                color: "#DC2626",
+                background: "var(--c-rustSoft, rgba(180, 67, 47, 0.10))",
+                color: "var(--c-rust, #B4432F)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -265,7 +265,7 @@ export function ShareExportModal({
               {isExportingPDF ? (
                 <Loader2 size={18} className="animate-spin" />
               ) : pdfSuccess ? (
-                <Check size={18} color="#DC2626" />
+                <Check size={18} color="var(--c-rust, #B4432F)" />
               ) : (
                 <FileText size={18} />
               )}
@@ -304,8 +304,8 @@ export function ShareExportModal({
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: "#EDE9FE",
-                color: "#7B5EA7",
+                background: "var(--c-plumSoft, rgba(138, 79, 99, 0.12))",
+                color: "var(--c-plum, #8A4F63)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",

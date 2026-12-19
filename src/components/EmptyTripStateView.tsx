@@ -131,7 +131,7 @@ export function EmptyTripStateView({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#ffffff",
+              color: C.tealContrastText,
             }}
           >
             <Compass size={18} />
@@ -195,8 +195,8 @@ export function EmptyTripStateView({
                   width: 18,
                   height: 18,
                   borderRadius: "50%",
-                  backgroundColor: authUser?.avatarColor || "#0F6B65",
-                  color: "#ffffff",
+                  backgroundColor: authUser?.avatarColor || "#1F6259",
+                  color: C.tealContrastText,
                   fontSize: 10,
                   fontWeight: 800,
                   display: "flex",
@@ -245,7 +245,7 @@ export function EmptyTripStateView({
           border: `1.5px solid ${C.line}`,
           borderRadius: 20,
           padding: "32px 28px",
-          boxShadow: "0 4px 20px rgba(0,0,0,0.04)",
+          boxShadow: "0 1px 2px rgba(42, 36, 29, 0.05)",
           position: "relative",
           overflow: "hidden",
         }}
@@ -278,14 +278,14 @@ export function EmptyTripStateView({
                 width: 52,
                 height: 52,
                 borderRadius: "50%",
-                backgroundColor: authUser?.avatarColor || "#0F6B65",
-                color: "#ffffff",
+                backgroundColor: authUser?.avatarColor || "#1F6259",
+                color: C.tealContrastText,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 fontSize: 22,
                 fontWeight: 800,
-                boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
+                boxShadow: "0 1px 2px rgba(42, 36, 29, 0.12)",
                 fontFamily: "'Fraunces', serif",
               }}
             >
@@ -393,8 +393,8 @@ export function EmptyTripStateView({
                 display: "flex",
                 flexDirection: "column",
                 gap: 8,
-                color: "#ffffff",
-                boxShadow: "0 4px 14px rgba(15, 107, 101, 0.3)",
+                color: C.tealContrastText,
+                boxShadow: "0 1px 2px rgba(42, 36, 29, 0.14)",
                 transition: "all 0.15s ease",
               }}
             >
@@ -404,22 +404,22 @@ export function EmptyTripStateView({
                     width: 36,
                     height: 36,
                     borderRadius: 10,
-                    background: "rgba(255, 255, 255, 0.2)",
+                    background: "color-mix(in srgb, var(--c-teal-contrast-text) 20%, transparent)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    color: "#ffffff",
+                    color: C.tealContrastText,
                   }}
                 >
                   <Plus size={20} />
                 </div>
-                <ArrowRight size={18} color="#ffffff" />
+                <ArrowRight size={18} color="var(--c-teal-contrast-text, #FFFDF8)" />
               </div>
               <div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: "#ffffff" }}>
+                <div style={{ fontSize: 15, fontWeight: 800, color: C.tealContrastText }}>
                   Create a New Trip
                 </div>
-                <div style={{ fontSize: 12.5, color: "rgba(255, 255, 255, 0.85)", marginTop: 2 }}>
+                <div style={{ fontSize: 12.5, color: "color-mix(in srgb, var(--c-teal-contrast-text) 85%, transparent)", marginTop: 2 }}>
                   Set up a trip, invite buddies, and manage group expenses
                 </div>
               </div>
@@ -472,7 +472,7 @@ export function EmptyTripStateView({
                   borderRadius: 8,
                   border: "none",
                   background: C.teal,
-                  color: "#ffffff",
+                  color: C.tealContrastText,
                   fontSize: 13,
                   fontWeight: 800,
                   cursor: isSubmitting || !inlineCode.trim() ? "not-allowed" : "pointer",

@@ -308,23 +308,23 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
   const isHealthy = currentStatus === "nominal";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-3xl max-h-[90vh] flex flex-col bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--c-modal-overlay)] animate-in fade-in duration-200">
+      <div className="relative w-full max-w-3xl max-h-[90vh] flex flex-col bg-[var(--c-card)] border border-[var(--c-line)] rounded-2xl shadow-2xl overflow-hidden text-[var(--c-ink)]">
         
         {/* Header Contract: Single-line brand + close */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/60">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--c-line)] bg-[var(--c-paperDark)]">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <div className="p-2 rounded-lg bg-[var(--c-positiveSoft)] text-[var(--c-positive)] border border-[var(--c-line)]">
               <Activity className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-slate-100 tracking-tight">
+              <h2 className="text-base font-semibold text-[var(--c-ink)] tracking-tight">
                 System Diagnostics & Database Health
               </h2>
-              <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+              <div className="flex items-center gap-2 text-xs text-[var(--c-inkSoft)] mt-0.5">
                 <span>Automated Nightly Sweep</span>
                 <span aria-hidden="true">·</span>
-                <span className="text-amber-400 font-medium">Daily at 2:00 AM</span>
+                <span className="text-[var(--c-marigold)] font-medium">Daily at 2:00 AM</span>
                 <span aria-hidden="true">·</span>
                 <span>Telegram Interactive Reports</span>
               </div>
@@ -333,7 +333,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
 
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+            className="p-2 text-[var(--c-inkSoft)] hover:text-[var(--c-ink)] hover:bg-[var(--c-lineSoft)] rounded-lg transition-colors cursor-pointer"
             title="Close"
           >
             <X className="w-5 h-5" />
@@ -341,14 +341,14 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
         </div>
 
         {/* Top Control Bar: Tab selector + action buttons */}
-        <div className="flex items-center justify-between px-6 py-3 border-b border-slate-800 bg-slate-900/40">
-          <div className="flex items-center gap-1 p-1 bg-slate-950 rounded-lg border border-slate-800/80">
+        <div className="flex items-center justify-between px-6 py-3 border-b border-[var(--c-line)] bg-[var(--c-paperDark)]">
+          <div className="flex items-center gap-1 p-1 bg-[var(--c-paperDark)] rounded-lg border border-[var(--c-line)]">
             <button
               onClick={() => setActiveTab("overview")}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                 activeTab === "overview"
-                  ? "bg-slate-800 text-slate-100 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-[var(--c-card)] text-[var(--c-ink)] shadow-sm"
+                  : "text-[var(--c-inkSoft)] hover:text-[var(--c-ink)]"
               }`}
             >
               Live Diagnostics
@@ -357,8 +357,8 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
               onClick={() => setActiveTab("history")}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                 activeTab === "history"
-                  ? "bg-slate-800 text-slate-100 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-[var(--c-card)] text-[var(--c-ink)] shadow-sm"
+                  : "text-[var(--c-inkSoft)] hover:text-[var(--c-ink)]"
               }`}
             >
               Daily 2 AM Logs ({history.length})
@@ -367,11 +367,11 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
               onClick={() => setActiveTab("telegram")}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                 activeTab === "telegram"
-                  ? "bg-teal-500/20 text-teal-300 border border-teal-500/30 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-[var(--c-tealSoft)] text-[var(--c-teal)] border border-[var(--c-line)] shadow-sm"
+                  : "text-[var(--c-inkSoft)] hover:text-[var(--c-ink)]"
               }`}
             >
-              <Bot className="w-3.5 h-3.5 text-teal-400" />
+              <Bot className="w-3.5 h-3.5 text-[var(--c-teal)]" />
               <span>Telegram Alerts & Approval</span>
             </button>
           </div>
@@ -379,7 +379,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
           <div className="flex items-center gap-2">
             <button
               onClick={handleExportJson}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-800 rounded-lg border border-slate-700/60 transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--c-ink)] hover:text-[var(--c-ink)] bg-[var(--c-card)] hover:bg-[var(--c-lineSoft)] rounded-lg border border-[var(--c-line)] transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Export Audit</span>
@@ -387,7 +387,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
             <button
               onClick={handleRunDiagnostic}
               disabled={isRunningCheck}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[var(--c-hero-cta-text)] bg-[var(--c-hero-cta-bg)] hover:opacity-90 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRunningCheck ? "animate-spin" : ""}`} />
               <span>{isRunningCheck ? "Testing..." : "Run Check Now"}</span>
@@ -403,14 +403,14 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
               <div
                 className={`p-4 rounded-xl border flex items-start gap-3 ${
                   isHealthy
-                    ? "bg-emerald-950/30 border-emerald-500/30 text-emerald-300"
-                    : "bg-rose-950/30 border-rose-500/30 text-rose-300"
+                    ? "bg-[var(--c-positiveSoft)] border-[var(--c-positive)] text-[var(--c-positive)]"
+                    : "bg-[var(--c-rustSoft)] border-[var(--c-rust)] text-[var(--c-rust)]"
                 }`}
               >
                 {isHealthy ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-5 h-5 text-[var(--c-positive)] shrink-0 mt-0.5" />
                 ) : (
-                  <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-5 h-5 text-[var(--c-rust)] shrink-0 mt-0.5" />
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -419,11 +419,11 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                         ? "System Operational & Nominal"
                         : "System Degraded / Action Recommended"}
                     </span>
-                    <span className="text-xs text-slate-400 font-mono tabular-nums">
+                    <span className="text-xs text-[var(--c-inkSoft)] font-mono tabular-nums">
                       · {latestCheck ? `${latestCheck.latency_ms}ms round-trip latency` : "Measuring..."}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  <p className="text-xs text-[var(--c-inkSoft)] mt-1 leading-relaxed">
                     {latestCheck?.error_details
                       ? latestCheck.error_details
                       : latestCheck
@@ -435,43 +435,43 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
 
               {/* Core Metrics Grid */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
-                  <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
+                <div className="p-4 rounded-xl bg-[var(--c-paperDark)] border border-[var(--c-line)]">
+                  <div className="flex items-center justify-between text-xs text-[var(--c-inkSoft)] mb-1">
                     <span>Database Latency</span>
-                    <Cpu className="w-4 h-4 text-slate-500" />
+                    <Cpu className="w-4 h-4 text-[var(--c-inkSoft)]" />
                   </div>
-                  <div className="text-2xl font-bold font-mono tabular-nums text-slate-100">
+                  <div className="text-2xl font-bold font-mono tabular-nums text-[var(--c-ink)]">
                     {latestCheck ? latestCheck.latency_ms : "–"}
-                    <span className="text-sm font-normal text-slate-400 ml-1">ms</span>
+                    <span className="text-sm font-normal text-[var(--c-inkSoft)] ml-1">ms</span>
                   </div>
-                  <div className="text-xs text-emerald-400 mt-1 flex items-center gap-1 font-medium">
+                  <div className="text-xs text-[var(--c-positive)] mt-1 flex items-center gap-1 font-medium">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>PostgreSQL 17.6 active</span>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
-                  <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
+                <div className="p-4 rounded-xl bg-[var(--c-paperDark)] border border-[var(--c-line)]">
+                  <div className="flex items-center justify-between text-xs text-[var(--c-inkSoft)] mb-1">
                     <span>Auth Lookup RPC</span>
-                    <ShieldCheck className="w-4 h-4 text-slate-500" />
+                    <ShieldCheck className="w-4 h-4 text-[var(--c-inkSoft)]" />
                   </div>
-                  <div className="text-2xl font-bold font-mono tabular-nums text-slate-100">
+                  <div className="text-2xl font-bold font-mono tabular-nums text-[var(--c-ink)]">
                     {latestCheck ? (latestCheck.auth_ok ? "Passed" : "Failed") : "Not run"}
                   </div>
-                  <div className="text-xs text-slate-400 mt-1">
+                  <div className="text-xs text-[var(--c-inkSoft)] mt-1">
                     <span>lookup_user_for_auth callable</span>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
-                  <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
+                <div className="p-4 rounded-xl bg-[var(--c-paperDark)] border border-[var(--c-line)]">
+                  <div className="flex items-center justify-between text-xs text-[var(--c-inkSoft)] mb-1">
                     <span>Trips Data RPC</span>
-                    <Database className="w-4 h-4 text-slate-500" />
+                    <Database className="w-4 h-4 text-[var(--c-inkSoft)]" />
                   </div>
-                  <div className="text-2xl font-bold font-mono tabular-nums text-slate-100">
+                  <div className="text-2xl font-bold font-mono tabular-nums text-[var(--c-ink)]">
                     {latestCheck ? (latestCheck.rpc_ok ? "Passed" : "Failed") : "Not run"}
                   </div>
-                  <div className="text-xs text-slate-400 mt-1">
+                  <div className="text-xs text-[var(--c-inkSoft)] mt-1">
                     <span>get_user_trips_data accessible</span>
                   </div>
                 </div>
@@ -480,10 +480,10 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
               {/* Table Integrity Grid */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                  <h3 className="text-xs font-semibold text-[var(--c-inkSoft)] uppercase tracking-wider">
                     Database Tables Verified ({Object.keys(latestCheck?.table_counts || {}).length})
                   </h3>
-                  <span className="text-xs text-slate-400 font-mono">
+                  <span className="text-xs text-[var(--c-inkSoft)] font-mono">
                     Last Run: {latestCheck?.executed_at ? new Date(latestCheck.executed_at).toLocaleTimeString() : "Never"}
                   </span>
                 </div>
@@ -493,15 +493,15 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                     Object.entries(latestCheck.table_counts).map(([tableName, count]) => (
                       <div
                         key={tableName}
-                        className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 flex items-center justify-between"
+                        className="p-3 rounded-lg bg-[var(--c-paperDark)] border border-[var(--c-line)] flex items-center justify-between"
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-medium text-slate-300 truncate">
+                          <div className="text-xs font-medium text-[var(--c-ink)] truncate">
                             {tableName}
                           </div>
-                          <div className="text-[11px] text-slate-400">table verified</div>
+                          <div className="text-[11px] text-[var(--c-inkSoft)]">table verified</div>
                         </div>
-                        <div className="text-sm font-bold font-mono tabular-nums text-amber-400 shrink-0 ml-2">
+                        <div className="text-sm font-bold font-mono tabular-nums text-[var(--c-marigold)] shrink-0 ml-2">
                           {count}
                         </div>
                       </div>
@@ -514,23 +514,23 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
           {activeTab === "history" && (
             <div>
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                <span className="text-xs font-semibold text-[var(--c-inkSoft)] uppercase tracking-wider">
                   Audit History (Last 30 Diagnostic Runs)
                 </span>
-                <span className="text-xs text-slate-400">
-                  Stored in PostgreSQL <code className="text-teal-400">public.health_checks</code>
+                <span className="text-xs text-[var(--c-inkSoft)]">
+                  Stored in PostgreSQL <code className="text-[var(--c-teal)]">public.health_checks</code>
                 </span>
               </div>
 
               {history.length === 0 ? (
-                <div className="py-12 text-center text-slate-400 text-xs">
+                <div className="py-12 text-center text-[var(--c-inkSoft)] text-xs">
                   No automated audit logs recorded yet. Click &quot;Run Check Now&quot; to perform your first diagnostic sweep.
                 </div>
               ) : (
-                <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950/50">
+                <div className="border border-[var(--c-line)] rounded-xl overflow-hidden bg-[var(--c-paperDark)]">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-800 bg-slate-900/70 text-slate-400 font-medium">
+                      <tr className="border-b border-[var(--c-line)] bg-[var(--c-paperDark)] text-[var(--c-inkSoft)] font-medium">
                         <th className="py-2.5 px-4">Run Time (UTC / Local)</th>
                         <th className="py-2.5 px-4">Type</th>
                         <th className="py-2.5 px-4 text-right">Latency</th>
@@ -539,7 +539,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                         <th className="py-2.5 px-4 text-right">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/60">
+                    <tbody className="divide-y divide-[var(--c-line)]">
                       {history.map((record) => {
                         const isNominal = record.status === "nominal";
                         const dateFormatted = new Date(record.executed_at).toLocaleString("en-US", {
@@ -551,40 +551,40 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                         });
 
                         return (
-                          <tr key={record.id} className="hover:bg-slate-900/40 transition-colors">
-                            <td className="py-2.5 px-4 font-mono text-slate-300">
+                          <tr key={record.id} className="hover:bg-[var(--c-paperDark)] transition-colors">
+                            <td className="py-2.5 px-4 font-mono text-[var(--c-ink)]">
                               {dateFormatted}
                             </td>
-                            <td className="py-2.5 px-4 text-slate-400">
+                            <td className="py-2.5 px-4 text-[var(--c-inkSoft)]">
                               {record.check_type === "scheduled_2am" ? (
-                                <span className="text-amber-400 font-medium">Daily 2:00 AM</span>
+                                <span className="text-[var(--c-marigold)] font-medium">Daily 2:00 AM</span>
                               ) : record.check_type === "telegram_post_heal" ? (
-                                <span className="text-teal-400 font-medium">Post Auto-Fix</span>
+                                <span className="text-[var(--c-teal)] font-medium">Post Auto-Fix</span>
                               ) : (
                                 "Manual Run"
                               )}
                             </td>
-                            <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-300">
+                            <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[var(--c-ink)]">
                               {record.latency_ms}ms
                             </td>
                             <td className="py-2.5 px-4 text-center">
                               {record.auth_ok ? (
-                                <span className="text-emerald-400">OK</span>
+                                <span className="text-[var(--c-positive)]">OK</span>
                               ) : (
-                                <span className="text-rose-400">Fail</span>
+                                <span className="text-[var(--c-rust)]">Fail</span>
                               )}
                             </td>
                             <td className="py-2.5 px-4 text-center">
                               {record.rpc_ok ? (
-                                <span className="text-emerald-400">OK</span>
+                                <span className="text-[var(--c-positive)]">OK</span>
                               ) : (
-                                <span className="text-rose-400">Fail</span>
+                                <span className="text-[var(--c-rust)]">Fail</span>
                               )}
                             </td>
                             <td className="py-2.5 px-4 text-right font-semibold">
                               <span
                                 className={`inline-flex items-center gap-1 ${
-                                  isNominal ? "text-emerald-400" : "text-rose-400"
+                                  isNominal ? "text-[var(--c-positive)]" : "text-[var(--c-rust)]"
                                 }`}
                               >
                                 {isNominal ? (
@@ -608,22 +608,22 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
           {activeTab === "telegram" && (
             <div className="space-y-6">
               {/* Telegram Workflow Explainer Card */}
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                <div className="flex items-center gap-2.5 text-teal-300 font-semibold text-sm">
-                  <Bot className="w-4 h-4 text-teal-400 shrink-0" />
+              <div className="p-4 rounded-xl bg-[var(--c-paperDark)] border border-[var(--c-line)] space-y-3">
+                <div className="flex items-center gap-2.5 text-[var(--c-teal)] font-semibold text-sm">
+                  <Bot className="w-4 h-4 text-[var(--c-teal)] shrink-0" />
                   <span>How Telegram Reports & Interactive Consent Work</span>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-400 leading-relaxed">
-                  <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800/80">
-                    <div className="text-slate-200 font-semibold mb-1">1. Daily 2:00 AM Check</div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-[var(--c-inkSoft)] leading-relaxed">
+                  <div className="p-3 rounded-lg bg-[var(--c-paperDark)] border border-[var(--c-line)]">
+                    <div className="text-[var(--c-ink)] font-semibold mb-1">1. Daily 2:00 AM Check</div>
                     <span>Runs non-destructive integrity checks across all 6 tables and auth functions.</span>
                   </div>
-                  <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800/80">
-                    <div className="text-slate-200 font-semibold mb-1">2. Interactive Consent Alert</div>
+                  <div className="p-3 rounded-lg bg-[var(--c-paperDark)] border border-[var(--c-line)]">
+                    <div className="text-[var(--c-ink)] font-semibold mb-1">2. Interactive Consent Alert</div>
                     <span>If an issue is found, Telegram sends an alert with buttons: <b>Approve Auto-Fix</b> or <b>Reject</b>.</span>
                   </div>
-                  <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800/80">
-                    <div className="text-slate-200 font-semibold mb-1">3. Automated Fix on Click</div>
+                  <div className="p-3 rounded-lg bg-[var(--c-paperDark)] border border-[var(--c-line)]">
+                    <div className="text-[var(--c-ink)] font-semibold mb-1">3. Automated Fix on Click</div>
                     <span>Tapping Approve re-grants RPCs, fixes permissions, flushes pool, and verifies nominal state.</span>
                   </div>
                 </div>
@@ -634,19 +634,19 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                 <div
                   className={`p-3 rounded-xl border flex items-center gap-2.5 text-xs ${
                     telegramFeedback.type === "success"
-                      ? "bg-emerald-950/40 border-emerald-500/30 text-emerald-300"
-                      : "bg-rose-950/40 border-rose-500/30 text-rose-300"
+                      ? "bg-[var(--c-positiveSoft)] border-[var(--c-positive)] text-[var(--c-positive)]"
+                      : "bg-[var(--c-rustSoft)] border-[var(--c-rust)] text-[var(--c-rust)]"
                   }`}
                 >
                   {telegramFeedback.type === "success" ? (
-                    <Check className="w-4 h-4 shrink-0 text-emerald-400" />
+                    <Check className="w-4 h-4 shrink-0 text-[var(--c-positive)]" />
                   ) : (
-                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                    <AlertCircle className="w-4 h-4 shrink-0 text-[var(--c-rust)]" />
                   )}
                   <span className="flex-1">{telegramFeedback.message}</span>
                   <button
                     onClick={() => setTelegramFeedback(null)}
-                    className="p-1 hover:text-white transition-colors cursor-pointer"
+                    className="p-1 hover:text-[var(--c-ink)] transition-colors cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -654,12 +654,12 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
               )}
 
               {/* Telegram Form */}
-              <div className="space-y-4 bg-slate-950/40 border border-slate-800 p-5 rounded-xl">
+              <div className="space-y-4 bg-[var(--c-paperDark)] border border-[var(--c-line)] p-5 rounded-xl">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-300">Telegram Bot Configuration</span>
+                  <span className="font-semibold text-[var(--c-ink)]">Telegram Bot Configuration</span>
                   <span
                     className={`font-semibold ${
-                      isConfigured ? "text-emerald-400" : "text-amber-400"
+                      isConfigured ? "text-[var(--c-positive)]" : "text-[var(--c-marigold)]"
                     }`}
                   >
                     {isConfigured ? "Configured" : "Not Configured"}
@@ -669,14 +669,14 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                 {/* Chat ID Input */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-semibold text-slate-300">
+                    <label className="text-xs font-semibold text-[var(--c-ink)]">
                       Telegram Chat ID
                     </label>
                     <a
                       href="https://t.me/TripSplitMonitorBot"
                       target="_blank"
                       rel="noreferrer"
-                      className="text-[11px] font-semibold text-teal-400 hover:text-teal-300 transition-colors"
+                      className="text-[11px] font-semibold text-[var(--c-teal)] hover:text-[var(--c-teal)] transition-colors"
                     >
                       Open t.me/TripSplitMonitorBot &rarr;
                     </a>
@@ -687,31 +687,31 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                       value={chatId}
                       onChange={(e) => setChatId(e.target.value)}
                       placeholder="e.g. 123456789 or click Auto-Detect"
-                      className="flex-1 px-3.5 py-2 text-xs font-mono bg-slate-900 border border-slate-700/80 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500 transition-colors"
+                      className="flex-1 px-3.5 py-2 text-xs font-mono bg-[var(--c-input-bg)] border border-[var(--c-line)] rounded-lg text-[var(--c-ink)] placeholder:text-[var(--c-inkSoft)] focus:outline-none focus:border-[var(--c-teal)] transition-colors"
                     />
                     <button
                       type="button"
                       onClick={handleDetectChatId}
                       disabled={isDetectingChat}
-                      className="px-3 py-2 text-xs font-semibold text-teal-300 bg-teal-950/60 border border-teal-500/40 hover:bg-teal-900/60 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                      className="px-3 py-2 text-xs font-semibold text-[var(--c-teal)] bg-[var(--c-tealSoft)] border border-[var(--c-teal)] hover:opacity-90 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
                       title="Open t.me/TripSplitMonitorBot, tap START, then click to auto-detect your chat ID"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${isDetectingChat ? "animate-spin" : ""}`} />
                       <span>{isDetectingChat ? "Detecting..." : "Auto-Detect My ID"}</span>
                     </button>
                   </div>
-                  <span className="text-[11px] text-slate-400 mt-1 block">
-                    Tap <a href="https://t.me/TripSplitMonitorBot" target="_blank" rel="noreferrer" className="text-teal-400 underline font-semibold">START on TripSplitMonitorBot</a>, then click <b>Auto-Detect My ID</b> to link your Telegram chat automatically.
+                  <span className="text-[11px] text-[var(--c-inkSoft)] mt-1 block">
+                    Tap <a href="https://t.me/TripSplitMonitorBot" target="_blank" rel="noreferrer" className="text-[var(--c-teal)] underline font-semibold">START on TripSplitMonitorBot</a>, then click <b>Auto-Detect My ID</b> to link your Telegram chat automatically.
                   </span>
                 </div>
 
                 {/* Enable 2 AM Daily Check Toggle */}
-                <div className="flex items-center justify-between py-2 border-t border-slate-800/80">
+                <div className="flex items-center justify-between py-2 border-t border-[var(--c-line)]">
                   <div>
-                    <div className="text-xs font-semibold text-slate-200">
+                    <div className="text-xs font-semibold text-[var(--c-ink)]">
                       Send Daily 2:00 AM Reports to Telegram
                     </div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-[11px] text-[var(--c-inkSoft)]">
                       When enabled, health checks will deliver summaries directly to your Telegram chat.
                     </div>
                   </div>
@@ -722,13 +722,13 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                       onChange={(e) => setDailyTelegramEnabled(e.target.checked)}
                       className="sr-only peer"
                     />
-                    <div className="w-9 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-teal-500"></div>
+                    <div className="w-9 h-5 bg-[var(--c-lineSoft)] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-[var(--c-card)] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[var(--c-card)] after:border-[var(--c-line)] after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--c-teal)]"></div>
                   </label>
                 </div>
 
                 {/* Webhook Configuration */}
-                <div className="py-2 border-t border-slate-800/80">
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                <div className="py-2 border-t border-[var(--c-line)]">
+                  <label className="block text-xs font-semibold text-[var(--c-ink)] mb-1.5">
                     Telegram Webhook URL (For Interactive Buttons)
                   </label>
                   <div className="flex items-center gap-2">
@@ -737,31 +737,31 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                       value={webhookUrl}
                       onChange={(e) => setWebhookUrl(e.target.value)}
                       placeholder="https://your-domain.app/api/telegram/webhook"
-                      className="flex-1 px-3.5 py-2 text-xs font-mono bg-slate-900 border border-slate-700/80 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-teal-500 transition-colors"
+                      className="flex-1 px-3.5 py-2 text-xs font-mono bg-[var(--c-input-bg)] border border-[var(--c-line)] rounded-lg text-[var(--c-ink)] placeholder:text-[var(--c-inkSoft)] focus:outline-none focus:border-[var(--c-teal)] transition-colors"
                     />
                     <button
                       type="button"
                       onClick={handleRegisterWebhook}
                       disabled={isRegisteringWebhook || !webhookUrl}
-                      className="px-3 py-2 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className="px-3 py-2 text-xs font-semibold text-[var(--c-ink)] bg-[var(--c-card)] hover:bg-[var(--c-lineSoft)] rounded-lg border border-[var(--c-line)] transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       title="Register this webhook URL with Telegram Bot API so inline buttons deliver clicks"
                     >
                       <Link2 className={`w-3.5 h-3.5 ${isRegisteringWebhook ? "animate-spin" : ""}`} />
                       <span>{isRegisteringWebhook ? "Registering..." : "Set Webhook"}</span>
                     </button>
                   </div>
-                  <span className="text-[11px] text-slate-400 mt-1 block">
+                  <span className="text-[11px] text-[var(--c-inkSoft)] mt-1 block">
                     Enables Telegram to send button clicks back to your app so you can approve automated fixes.
                   </span>
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex items-center justify-between pt-3 border-t border-slate-800/80">
+                <div className="flex items-center justify-between pt-3 border-t border-[var(--c-line)]">
                   <button
                     type="button"
                     onClick={handleSendTestMessage}
                     disabled={isSendingTest}
-                    className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-teal-300 bg-teal-950/60 border border-teal-500/40 hover:bg-teal-900/60 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                    className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[var(--c-teal)] bg-[var(--c-tealSoft)] border border-[var(--c-teal)] hover:opacity-90 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <Send className={`w-3.5 h-3.5 ${isSendingTest ? "animate-spin" : ""}`} />
                     <span>{isSendingTest ? "Sending Test..." : "Send Test Message"}</span>
@@ -771,7 +771,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
                     type="button"
                     onClick={handleSaveTelegram}
                     disabled={isSavingTelegram}
-                    className="px-5 py-2 text-xs font-bold text-slate-950 bg-teal-400 hover:bg-teal-300 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                    className="px-5 py-2 text-xs font-bold text-[var(--c-teal-contrast-text)] bg-[var(--c-teal)] hover:opacity-90 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                   >
                     {isSavingTelegram ? "Saving..." : "Save Telegram Settings"}
                   </button>
@@ -782,14 +782,14 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ isOpen, on
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-3 border-t border-slate-800 bg-slate-900/40 text-xs text-slate-400">
+        <div className="flex items-center justify-between px-6 py-3 border-t border-[var(--c-line)] bg-[var(--c-paperDark)] text-xs text-[var(--c-inkSoft)]">
           <div className="flex items-center gap-2">
-            <Clock className="w-3.5 h-3.5 text-amber-400" />
+            <Clock className="w-3.5 h-3.5 text-[var(--c-marigold)]" />
             <span>Scheduled Daily at 02:00 AM (Background Daemon Active)</span>
           </div>
           <button
             onClick={onClose}
-            className="px-3.5 py-1 text-slate-300 hover:text-white bg-slate-800 rounded-md transition-colors cursor-pointer"
+            className="px-3.5 py-1 text-[var(--c-ink)] hover:text-[var(--c-ink)] bg-[var(--c-card)] rounded-md transition-colors cursor-pointer"
           >
             Dismiss
           </button>

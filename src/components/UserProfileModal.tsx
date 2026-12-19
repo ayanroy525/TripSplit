@@ -62,7 +62,7 @@ export function UserProfileModal({
   const [email, setEmail] = useState(currentUser?.email || "");
   const [phone, setPhone] = useState(currentUser?.phone || "");
   const [avatarColor, setAvatarColor] = useState(
-    currentUser?.avatarColor || "#0F766E"
+    currentUser?.avatarColor || "#1F6259"
   );
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>(
     currentUser?.avatarUrl
@@ -77,7 +77,7 @@ export function UserProfileModal({
       setName(currentUser.name);
       setEmail(currentUser.email);
       setPhone(currentUser.phone || "");
-      setAvatarColor(currentUser.avatarColor || "#0F766E");
+      setAvatarColor(currentUser.avatarColor || "#1F6259");
       setAvatarUrl(currentUser.avatarUrl);
       setBio(currentUser.bio || "");
       setPhotoError(null);

@@ -40,7 +40,7 @@ function buildUserFromSupabase(user: any, extraProfile?: Partial<UserAccount>): 
     name: extraProfile?.name || meta.name || user.email?.split("@")[0] || "Traveler",
     email: user.email || "",
     phone: extraProfile?.phone || meta.phone || undefined,
-    avatarColor: extraProfile?.avatarColor || meta.avatarColor || "#0F6B65",
+    avatarColor: extraProfile?.avatarColor || meta.avatarColor || "#1F6259",
     avatarUrl: extraProfile?.avatarUrl || meta.avatarUrl || undefined,
     bio: extraProfile?.bio || meta.bio || "Travel Enthusiast",
     createdAt: user.created_at || new Date().toISOString(),
@@ -423,7 +423,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           data: {
             name: trimmedName,
             phone: rawPhone || "",
-            avatarColor: accountData.avatarColor || "#E39A2D",
+            avatarColor: accountData.avatarColor || "#A94F2C",
             bio: accountData.bio || "Travel Enthusiast",
           },
         },
@@ -448,7 +448,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       name: trimmedName,
       email: trimmedEmail,
       phone: rawPhone || undefined,
-      avatarColor: accountData.avatarColor || "#E39A2D",
+      avatarColor: accountData.avatarColor || "#A94F2C",
       bio: accountData.bio || "Travel Enthusiast",
       createdAt: serverResData?.user?.createdAt || new Date().toISOString(),
     };
@@ -463,7 +463,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       name: trimmedName,
       email: trimmedEmail,
       phone: rawPhone || undefined,
-      avatarColor: accountData.avatarColor || "#E39A2D",
+      avatarColor: accountData.avatarColor || "#A94F2C",
       bio: accountData.bio || "Travel Enthusiast",
       createdAt: newAccount.createdAt,
     });
@@ -666,7 +666,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       id: `guest_${Date.now()}`,
       name: "Guest Traveler",
       email: `guest_${Date.now()}@splittrip.local`,
-      avatarColor: "#0F6B65",
+      avatarColor: "#1F6259",
       bio: "Guest Explorer",
       createdAt: new Date().toISOString(),
     };
@@ -776,7 +776,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       {profileToast && (
         <div
           role="alert"
-          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[100] bg-rose-600 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[100] bg-[var(--c-rust)] text-[var(--c-teal-contrast-text)] text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg"
         >
           {profileToast}
         </div>

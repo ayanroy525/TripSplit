@@ -67,7 +67,7 @@ export function TripsHubModal({
               alignItems: "center",
               justifyContent: "center",
               gap: 6,
-              boxShadow: view === "recent" ? "0 2px 5px rgba(0,0,0,0.05)" : "none",
+              boxShadow: view === "recent" ? "0 1px 2px rgba(42, 36, 29, 0.06)" : "none",
             }}
           >
             <Compass size={15} color={view === "recent" ? C.marigoldDark : C.inkSoft} />
@@ -121,7 +121,7 @@ export function TripsHubModal({
               alignItems: "center",
               justifyContent: "center",
               gap: 6,
-              boxShadow: view === "create" ? "0 2px 5px rgba(0,0,0,0.05)" : "none",
+              boxShadow: view === "create" ? "0 1px 2px rgba(42, 36, 29, 0.06)" : "none",
             }}
           >
             <Plus size={15} color={view === "create" ? C.teal : C.inkSoft} />

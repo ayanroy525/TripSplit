@@ -56,19 +56,19 @@ export function OfflineSyncBanner() {
         id="pwa-update-banner"
         className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold shadow-md animate-in fade-in"
         style={{
-          backgroundColor: "var(--c-tealDark, #0F6B65)",
-          color: "#FFFFFF",
-          borderBottom: "1px solid var(--c-teal, #2DD4BF)",
+          backgroundColor: "var(--c-tealDark, #174B44)",
+          color: "var(--c-hero-text, #F7F1E5)",
+          borderBottom: "1px solid var(--c-teal, #1F6259)",
         }}
       >
         <div className="flex items-center gap-2">
-          <Sparkles size={16} className="text-amber-300 animate-spin" />
+          <Sparkles size={16} className="text-[var(--c-hero-accent)] animate-spin-slow" />
           <span>New TripSplit version available with latest updates!</span>
         </div>
         <button
           type="button"
           onClick={updateServiceWorker}
-          className="px-3 py-1 bg-white text-teal-900 rounded-lg text-xs font-bold shadow-xs hover:bg-teal-50 transition cursor-pointer"
+          className="px-3 py-1 bg-[var(--c-hero-cta-bg)] text-[var(--c-hero-cta-text)] rounded-lg text-xs font-bold shadow-xs hover:opacity-90 transition cursor-pointer"
         >
           Update Now
         </button>
@@ -84,26 +84,26 @@ export function OfflineSyncBanner() {
         aria-label="Offline Mode Notification"
         className="w-full px-3.5 py-2 flex items-center justify-between text-xs font-medium border-b shadow-xs transition-all"
         style={{
-          backgroundColor: "var(--c-paperDark, #1E293B)",
-          borderColor: "var(--c-line, #334155)",
-          color: "var(--c-ink, #F8FAFC)",
+          backgroundColor: "var(--c-paperDark, #EFE8DA)",
+          borderColor: "var(--c-line, #E3D9C8)",
+          color: "var(--c-ink, #2A241D)",
         }}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
-          <WifiOff size={14} className="text-amber-400 shrink-0" />
+          <span className="w-2.5 h-2.5 rounded-full bg-[var(--c-marigold)] animate-pulse shrink-0" />
+          <WifiOff size={14} className="text-[var(--c-marigoldDark)] shrink-0" />
           <div className="truncate">
-            <strong className="font-bold text-amber-400">Offline Mode</strong>
-            <span className="hidden sm:inline" style={{ color: "var(--c-inkSoft, #94A3B8)" }}>
+            <strong className="font-bold text-[var(--c-marigoldDark)]">Offline Mode</strong>
+            <span className="hidden sm:inline" style={{ color: "var(--c-inkSoft, #776C5C)" }}>
               {" "}— Expenses & settlements are saved locally and will auto-sync on reconnect.
             </span>
             {pendingCount > 0 && (
               <span
                 className="ml-2 inline-flex items-center px-1.5 py-0.2 rounded-md text-[10px] font-bold"
                 style={{
-                  backgroundColor: "rgba(245, 158, 11, 0.18)",
-                  color: "#FBBF24",
-                  border: "1px solid rgba(245, 158, 11, 0.3)",
+                  backgroundColor: "var(--c-badge-yellow-bg, rgba(192, 122, 30, 0.14))",
+                  color: "var(--c-badge-yellow-text, #855414)",
+                  border: "1px solid var(--c-marigold, #C07A1E)",
                 }}
               >
                 {pendingCount} offline {pendingCount === 1 ? "change" : "changes"}
@@ -113,7 +113,7 @@ export function OfflineSyncBanner() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-[11px]" style={{ color: "var(--c-inkSoft, #94A3B8)" }}>
+          <span className="text-[11px]" style={{ color: "var(--c-inkSoft, #776C5C)" }}>
             Plane / Hike ready
           </span>
         </div>
@@ -129,15 +129,15 @@ export function OfflineSyncBanner() {
         aria-label="Offline Sync Success"
         className="w-full px-3.5 py-2 flex items-center justify-between text-xs font-medium border-b shadow-xs animate-in slide-in-from-top-1"
         style={{
-          backgroundColor: "var(--c-positiveSoft, rgba(34, 197, 94, 0.12))",
-          borderColor: "var(--c-positive, #22C55E)",
-          color: "var(--c-ink, #F8FAFC)",
+          backgroundColor: "var(--c-positiveSoft, rgba(46, 125, 82, 0.10))",
+          borderColor: "var(--c-positive, #2E7D52)",
+          color: "var(--c-ink, #2A241D)",
         }}
       >
         <div className="flex items-center gap-2">
-          <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
+          <CheckCircle2 size={14} className="text-[var(--c-positive)] shrink-0" />
           <span>
-            <strong className="text-emerald-500 font-bold">Cloud Synced</strong> — All offline
+            <strong className="text-[var(--c-positive)] font-bold">Cloud Synced</strong> — All offline
             trip changes have been saved to the database.
           </span>
         </div>
@@ -145,7 +145,7 @@ export function OfflineSyncBanner() {
           type="button"
           onClick={() => setDismissSyncNotice(true)}
           className="p-1 rounded cursor-pointer hover:opacity-75"
-          style={{ color: "var(--c-inkSoft, #94A3B8)" }}
+          style={{ color: "var(--c-inkSoft, #776C5C)" }}
           aria-label="Dismiss"
         >
           <X size={13} />
@@ -162,15 +162,15 @@ export function OfflineSyncBanner() {
         aria-label="Pending Synchronization"
         className="w-full px-3.5 py-2 flex items-center justify-between text-xs font-medium border-b shadow-xs"
         style={{
-          backgroundColor: "var(--c-card, #1E293B)",
-          borderColor: "var(--c-line, #334155)",
-          color: "var(--c-ink, #F8FAFC)",
+          backgroundColor: "var(--c-card, #FFFDF8)",
+          borderColor: "var(--c-line, #E3D9C8)",
+          color: "var(--c-ink, #2A241D)",
         }}
       >
         <div className="flex items-center gap-2">
           <RefreshCw
             size={13}
-            className={`text-teal-500 ${isSyncing ? "animate-spin" : ""}`}
+            className={`text-[var(--c-teal)] ${isSyncing ? "animate-spin" : ""}`}
           />
           <span>
             {isSyncing
@@ -186,8 +186,8 @@ export function OfflineSyncBanner() {
             disabled={isSyncing}
             className="px-2.5 py-1 rounded-md text-[11px] font-bold transition-opacity cursor-pointer hover:opacity-85"
             style={{
-              backgroundColor: "var(--c-teal, #0F6B65)",
-              color: "var(--c-teal-contrast-text, #FFFFFF)",
+              backgroundColor: "var(--c-teal, #1F6259)",
+              color: "var(--c-teal-contrast-text, #FFFDF8)",
             }}
           >
             {isSyncing ? "Syncing..." : "Sync Now"}

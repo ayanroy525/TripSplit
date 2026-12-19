@@ -583,7 +583,7 @@ export function ExpenseFormModal({
               </div>
               <div className="flex items-center justify-between text-xs font-bold px-1 pt-1">
                 <span className="text-[var(--c-inkSoft)]">Total Paid by Members:</span>
-                <span className={Math.abs(multiPayerSum - numAmount) < 0.01 ? "text-emerald-700" : "text-[var(--c-rust)]"}>
+                <span className={Math.abs(multiPayerSum - numAmount) < 0.01 ? "text-[var(--c-positive)]" : "text-[var(--c-rust)]"}>
                   {money(multiPayerSum)} / {money(numAmount)}
                 </span>
               </div>
@@ -638,7 +638,7 @@ export function ExpenseFormModal({
               <button
                 type="button"
                 onClick={selectAll}
-                className="text-[var(--c-teal)] hover:text-teal-950 cursor-pointer"
+                className="text-[var(--c-teal)] hover:text-[var(--c-tealDark)] cursor-pointer"
               >
                 Select All
               </button>
@@ -673,7 +673,7 @@ export function ExpenseFormModal({
                       type="checkbox"
                       checked={isIncluded}
                       onChange={() => toggleParticipant(m.id)}
-                      className="w-4 h-4 text-[var(--c-teal)] rounded-md border-[var(--c-line)] focus:ring-teal-700 cursor-pointer"
+                      className="w-4 h-4 text-[var(--c-teal)] rounded-md border-[var(--c-line)] focus:ring-[var(--c-teal)] cursor-pointer"
                     />
                     <Avatar name={m.name} color={m.avatarColor} size={24} />
                     <div className="truncate">
@@ -686,7 +686,7 @@ export function ExpenseFormModal({
                   {isIncluded && (
                     <div className="flex items-center gap-2">
                       {method === "equal" && (
-                        <div className="text-xs font-bold text-[var(--c-teal)] bg-teal-50 px-2.5 py-1 rounded-lg">
+                        <div className="text-xs font-bold text-[var(--c-teal)] bg-[var(--c-tealSoft)] px-2.5 py-1 rounded-lg">
                           {money(shareAmt)}
                         </div>
                       )}
@@ -712,7 +712,7 @@ export function ExpenseFormModal({
                             type="button"
                             onClick={() => handleAutoBalanceRemainder(m.id)}
                             title="Auto-fill remaining balance to this member"
-                            className="p-1 text-[var(--c-teal)] hover:bg-teal-50 rounded-md transition-colors cursor-pointer"
+                            className="p-1 text-[var(--c-teal)] hover:bg-[var(--c-tealSoft)] rounded-md transition-colors cursor-pointer"
                           >
                             <Wand2 size={13} />
                           </button>
@@ -740,7 +740,7 @@ export function ExpenseFormModal({
                             type="button"
                             onClick={() => handleAutoBalanceRemainder(m.id)}
                             title="Auto-balance remaining % to 100%"
-                            className="p-1 text-[var(--c-teal)] hover:bg-teal-50 rounded-md transition-colors cursor-pointer"
+                            className="p-1 text-[var(--c-teal)] hover:bg-[var(--c-tealSoft)] rounded-md transition-colors cursor-pointer"
                           >
                             <Wand2 size={13} />
                           </button>
@@ -763,7 +763,7 @@ export function ExpenseFormModal({
                 <span className="text-[var(--c-inkSoft)]">Allocated:</span>
                 <span
                   className={
-                    Math.abs(splitDifference) < 0.01 ? "text-emerald-700" : "text-[var(--c-rust)]"
+                    Math.abs(splitDifference) < 0.01 ? "text-[var(--c-positive)]" : "text-[var(--c-rust)]"
                   }
                 >
                   {money(sumSplits)} / {money(numAmount)}
@@ -789,7 +789,7 @@ export function ExpenseFormModal({
                   <button
                     type="button"
                     onClick={() => handleAutoBalanceRemainder()}
-                    className="px-2.5 py-1 bg-amber-50 text-amber-900 border border-amber-200 rounded-lg text-[11px] font-semibold hover:bg-amber-100 transition-colors flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 bg-[var(--c-badge-yellow-bg)] text-[var(--c-marigoldDark)] border border-[var(--c-marigold)] rounded-lg text-[11px] font-semibold hover:opacity-80 transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <Wand2 size={12} />
                     <span>Fix Remainder ({money(splitDifference)})</span>

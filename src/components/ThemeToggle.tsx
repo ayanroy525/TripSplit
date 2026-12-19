@@ -39,7 +39,7 @@ export function ThemeToggle({ variant = "segmented", compact = false }: ThemeTog
         style={{
           display: "inline-flex",
           alignItems: "center",
-          background: "var(--c-paperDark, #D3E3E3)",
+          background: "var(--c-paperDark, #EFE8DA)",
           padding: 3,
           borderRadius: 11,
           border: `1px solid ${C.line}`,
@@ -71,14 +71,14 @@ export function ThemeToggle({ variant = "segmented", compact = false }: ThemeTog
                 background: isSelected ? C.card : "transparent",
                 color: isSelected
                   ? resolvedTheme === "dark"
-                    ? "var(--c-marigold, #F59E0B)"
-                    : "var(--c-marigoldDark, #B45309)"
-                  : "var(--c-inkSoft, #6B7280)",
+                    ? "var(--c-marigold, #C07A1E)"
+                    : "var(--c-marigoldDark, #96560E)"
+                  : "var(--c-inkSoft, #776C5C)",
                 fontSize: 11.5,
                 fontWeight: isSelected ? 700 : 500,
                 cursor: "pointer",
                 transition: "all 0.15s ease",
-                boxShadow: isSelected ? "0 1px 3px rgba(0, 0, 0, 0.08)" : "none",
+                boxShadow: isSelected ? "0 1px 3px rgba(42, 36, 29, 0.10)" : "none",
                 whiteSpace: "nowrap",
               }}
             >
@@ -88,8 +88,8 @@ export function ThemeToggle({ variant = "segmented", compact = false }: ThemeTog
                 color={
                   isSelected
                     ? resolvedTheme === "dark"
-                      ? "var(--c-marigold, #F59E0B)"
-                      : "var(--c-marigoldDark, #B45309)"
+                      ? "var(--c-marigold, #C07A1E)"
+                      : "var(--c-marigoldDark, #96560E)"
                     : "currentColor"
                 }
               />
@@ -126,7 +126,7 @@ export function ThemeToggle({ variant = "segmented", compact = false }: ThemeTog
           fontWeight: 700,
           cursor: "pointer",
           transition: "all 0.15s ease",
-          boxShadow: "0 1px 3px rgba(0, 0, 0, 0.05)",
+          boxShadow: "0 1px 2px rgba(42, 36, 29, 0.06)",
         }}
         aria-label="Toggle dark and light theme"
         aria-expanded={isOpen}
@@ -151,7 +151,7 @@ export function ThemeToggle({ variant = "segmented", compact = false }: ThemeTog
             border: `1.5px solid ${C.line}`,
             borderRadius: 14,
             padding: 5,
-            boxShadow: "0 10px 25px rgba(0, 0, 0, 0.25)",
+            boxShadow: "0 10px 25px rgba(24, 19, 13, 0.22)",
             zIndex: 1000,
             minWidth: 145,
             display: "flex",

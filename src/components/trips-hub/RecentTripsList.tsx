@@ -213,7 +213,7 @@ export function RecentTripsList({
                   borderRadius: 8,
                   border: "none",
                   background: C.teal,
-                  color: "#ffffff",
+                  color: C.tealContrastText,
                   fontWeight: 700,
                   fontSize: 13,
                   cursor: "pointer",
@@ -325,7 +325,7 @@ export function RecentTripsList({
                           alignItems: "center",
                           gap: 6,
                           background: C.teal,
-                          color: "#ffffff",
+                          color: C.tealContrastText,
                           border: "none",
                           borderRadius: 8,
                           padding: "7px 14px",
@@ -389,7 +389,7 @@ export function RecentTripsList({
                           key={m.id}
                           style={{
                             marginLeft: i === 0 ? 0 : -8,
-                            border: "1.5px solid #fff",
+                            border: `1.5px solid ${C.card}`,
                             borderRadius: "50%",
                           }}
                         >

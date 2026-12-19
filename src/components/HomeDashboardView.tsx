@@ -49,39 +49,66 @@ export function HomeDashboardView({
         style={{
           background: "var(--c-hero-surface)",
           border: "1px solid var(--c-hero-border)",
-          color: "#F8FAFC",
+          color: "var(--c-hero-text)",
         }}
       >
         <div className="grid grid-cols-2 gap-4">
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div
+              className="text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--c-hero-muted)" }}
+            >
               Total Spent
             </div>
-            <div className="font-mono-tabular text-2xl sm:text-[26px] font-extrabold tracking-tight text-white truncate mt-1">
+            <div
+              className="font-mono-tabular text-2xl sm:text-[26px] font-extrabold tracking-tight truncate mt-1"
+              style={{ color: "var(--c-hero-text)" }}
+            >
               {money(totalTripSpent)}
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="text-[11px] mt-0.5" style={{ color: "var(--c-hero-muted)" }}>
               {activeExpenses.length} {activeExpenses.length === 1 ? "expense" : "expenses"}
             </div>
           </div>
 
-          <div className="min-w-0 pl-4 border-l border-white/10">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div
+            className="min-w-0 pl-4 border-l"
+            style={{ borderColor: "var(--c-hero-panel-border)" }}
+          >
+            <div
+              className="text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--c-hero-muted)" }}
+            >
               You Paid
             </div>
-            <div className="font-mono-tabular text-2xl sm:text-[26px] font-extrabold tracking-tight text-teal-300 truncate mt-1">
+            <div
+              className="font-mono-tabular text-2xl sm:text-[26px] font-extrabold tracking-tight truncate mt-1"
+              style={{ color: "var(--c-hero-accent)" }}
+            >
               {money(userStats.paid)}
             </div>
-            <div className="text-[11px] text-slate-300 truncate mt-0.5">
-              Share: <span className="font-mono-tabular font-semibold text-white">{money(userStats.share)}</span>
+            <div className="text-[11px] truncate mt-0.5" style={{ color: "var(--c-hero-muted)" }}>
+              Share:{" "}
+              <span
+                className="font-mono-tabular font-semibold"
+                style={{ color: "var(--c-hero-text)" }}
+              >
+                {money(userStats.share)}
+              </span>
             </div>
           </div>
         </div>
 
         {/* Net Balance Row */}
-        <div className="pt-3.5 border-t border-white/10 flex items-center justify-between gap-3">
+        <div
+          className="pt-3.5 border-t flex items-center justify-between gap-3"
+          style={{ borderColor: "var(--c-hero-panel-border)" }}
+        >
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div
+              className="text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--c-hero-muted)" }}
+            >
               {userStats.net > 0.01
                 ? "You receive"
                 : userStats.net < -0.01
@@ -91,13 +118,15 @@ export function HomeDashboardView({
                 : "Status"}
             </div>
             <div
-              className={`font-mono-tabular text-xl font-extrabold tracking-tight mt-0.5 ${
-                userStats.net > 0.01
-                  ? "text-emerald-400"
-                  : userStats.net < -0.01
-                  ? "text-rose-400"
-                  : "text-white"
-              }`}
+              className="font-mono-tabular text-xl font-extrabold tracking-tight mt-0.5"
+              style={{
+                color:
+                  userStats.net > 0.01
+                    ? "var(--c-hero-success)"
+                    : userStats.net < -0.01
+                    ? "var(--c-hero-danger)"
+                    : "var(--c-hero-text)",
+              }}
             >
               {userStats.net > 0.01
                 ? `+${money(userStats.net)}`
@@ -112,14 +141,15 @@ export function HomeDashboardView({
               id="btn-home-settle-up-cta"
               type="button"
               onClick={onOpenSettleModal}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-[var(--c-hero-cta-bg)] hover:opacity-90 text-[var(--c-hero-cta-text)] text-xs font-bold transition-opacity cursor-pointer whitespace-nowrap shrink-0"
             >
               Settle up
             </button>
           ) : (
             <span
               id="btn-home-settle-up-cta"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold"
+              style={{ color: "var(--c-hero-success)" }}
             >
               <CheckCircle2 size={15} />
               <span>Settled</span>
@@ -196,7 +226,7 @@ export function HomeDashboardView({
                     <div
                       className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
                       style={{
-                        background: meta.bg || `${meta.color}14`,
+                        background: meta.bg || `color-mix(in srgb, ${meta.color} 14%, transparent)`,
                         color: meta.text || meta.color,
                       }}
                       title={meta.resolvedCategory}

@@ -44,7 +44,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-[var(--c-modal-overlay)] p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
@@ -61,8 +61,8 @@ export function ConfirmDialog({
             <span
               className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                 destructive
-                  ? "bg-rose-500/15 text-rose-500"
-                  : "bg-teal-500/15 text-teal-500"
+                  ? "bg-[var(--c-rustSoft)] text-[var(--c-rust)]"
+                  : "bg-[var(--c-tealSoft)] text-[var(--c-teal)]"
               }`}
             >
               <AlertTriangle size={18} />
@@ -100,10 +100,10 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onConfirm}
-            className={`rounded-lg px-3.5 py-2 text-xs font-bold text-white cursor-pointer ${
+            className={`rounded-lg px-3.5 py-2 text-xs font-bold cursor-pointer ${
               destructive
-                ? "bg-rose-600 hover:bg-rose-500"
-                : "bg-teal-600 hover:bg-teal-500"
+                ? "bg-[var(--c-rust)] text-[var(--c-teal-contrast-text)] hover:opacity-90"
+                : "bg-[var(--c-teal)] text-[var(--c-teal-contrast-text)] hover:opacity-90"
             }`}
           >
             {confirmLabel}

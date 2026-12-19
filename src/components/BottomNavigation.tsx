@@ -87,8 +87,8 @@ export function BottomNavigation({
             activeTab === "balances" ||
             activeTab === "settlements" ||
             activeTab === "analytics"
-              ? "text-[var(--c-teal,#2DD4BF)] font-bold"
-              : "text-[var(--c-inkSoft,#94A3B8)] font-medium hover:text-[var(--c-ink,#F8FAFC)]"
+              ? "text-[var(--c-teal,#1F6259)] font-bold"
+              : "text-[var(--c-inkSoft,#776C5C)] font-medium hover:text-[var(--c-ink,#2A241D)]"
           }`}
         >
           <Scale
@@ -104,7 +104,7 @@ export function BottomNavigation({
           />
           <span className="text-[10px] tracking-tight">Balance</span>
           {pendingSettlementsCount > 0 && (
-            <span className="absolute top-2 right-4 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-[var(--c-card,#1E293B)]" />
+            <span className="absolute top-2 right-4 w-2 h-2 rounded-full bg-[var(--c-marigold)] ring-2 ring-[var(--c-card,#FFFDF8)]" />
           )}
         </button>
 
@@ -115,8 +115,8 @@ export function BottomNavigation({
           onClick={() => onTabChange("people")}
           className={`flex-1 flex flex-col items-center justify-center gap-1 h-full min-h-[44px] cursor-pointer transition-colors ${
             activeTab === "people"
-              ? "text-[var(--c-teal,#2DD4BF)] font-bold"
-              : "text-[var(--c-inkSoft,#94A3B8)] font-medium hover:text-[var(--c-ink,#F8FAFC)]"
+              ? "text-[var(--c-teal,#1F6259)] font-bold"
+              : "text-[var(--c-inkSoft,#776C5C)] font-medium hover:text-[var(--c-ink,#2A241D)]"
           }`}
         >
           <Users size={18} strokeWidth={activeTab === "people" ? 2.5 : 2} />

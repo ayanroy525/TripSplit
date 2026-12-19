@@ -98,7 +98,7 @@ export function AnalyticsView({
           style={{
             background: C.card,
             border: `1px solid ${C.line}`,
-            boxShadow: "0 2px 6px rgba(22,35,59,0.03)",
+            boxShadow: "0 1px 2px rgba(42, 36, 29, 0.04)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 6, color: C.inkSoft }}>
@@ -123,7 +123,7 @@ export function AnalyticsView({
           style={{
             background: C.card,
             border: `1px solid ${C.line}`,
-            boxShadow: "0 2px 6px rgba(22,35,59,0.03)",
+            boxShadow: "0 1px 2px rgba(42, 36, 29, 0.04)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 6, color: C.inkSoft }}>
@@ -148,7 +148,7 @@ export function AnalyticsView({
           style={{
             background: C.card,
             border: `1px solid ${C.line}`,
-            boxShadow: "0 2px 6px rgba(22,35,59,0.03)",
+            boxShadow: "0 1px 2px rgba(42, 36, 29, 0.04)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 6, color: C.inkSoft }}>
@@ -176,7 +176,7 @@ export function AnalyticsView({
           style={{
             background: C.card,
             border: `1px solid ${C.line}`,
-            boxShadow: "0 2px 6px rgba(22,35,59,0.03)",
+            boxShadow: "0 1px 2px rgba(42, 36, 29, 0.04)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 6, color: C.inkSoft }}>
@@ -252,7 +252,7 @@ export function AnalyticsView({
                         borderRadius: 8,
                         fontFamily: "'Manrope', sans-serif",
                         fontSize: 12.5,
-                        boxShadow: "0 4px 12px rgba(0,0,0,0.25)",
+                        boxShadow: "0 4px 12px rgba(24, 19, 13, 0.20)",
                       }}
                       itemStyle={{ color: C.ink }}
                     />
@@ -357,7 +357,7 @@ export function AnalyticsView({
                     borderRadius: 8,
                     fontFamily: "'Manrope', sans-serif",
                     fontSize: 12.5,
-                    boxShadow: "0 4px 12px rgba(0,0,0,0.25)",
+                    boxShadow: "0 4px 12px rgba(24, 19, 13, 0.20)",
                   }}
                   itemStyle={{ color: C.ink }}
                 />

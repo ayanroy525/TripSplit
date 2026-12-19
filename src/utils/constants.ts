@@ -11,53 +11,75 @@ import {
   LucideIcon,
 } from "lucide-react";
 
+function catToken(key: string, kind: "bg" | "text" | "color", fallback: string) {
+  return `var(--c-cat-${key}-${kind}, ${fallback})`;
+}
+
 export const C = {
-  ink: "var(--c-ink, #0F172A)",
-  inkSoft: "var(--c-inkSoft, #64748B)",
-  paper: "var(--c-paper, #F8F9FA)",
-  paperDark: "var(--c-paperDark, #F1F3F5)",
-  card: "var(--c-card, #FFFFFF)",
-  marigold: "var(--c-marigold, #D97706)",
-  marigoldDark: "var(--c-marigoldDark, #B45309)",
-  teal: "var(--c-teal, #0F6B65)",
-  tealSoft: "var(--c-tealSoft, #E6F4F2)",
-  tealDark: "var(--c-tealDark, #0B4F4B)",
-  rust: "var(--c-rust, #DC2626)",
-  rustSoft: "var(--c-rustSoft, #FEE2E2)",
-  positive: "var(--c-positive, #16A34A)",
-  positiveSoft: "var(--c-positiveSoft, #DCFCE7)",
-  line: "var(--c-line, #E2E8F0)",
-  lineSoft: "var(--c-lineSoft, #F1F5F9)",
-  badgeYellowBg: "var(--c-badge-yellow-bg, #FEF3C7)",
-  badgeYellowText: "var(--c-badge-yellow-text, #92400E)",
-  modalOverlay: "var(--c-modal-overlay, rgba(15, 23, 42, 0.6))",
-  inputBg: "var(--c-input-bg, #FFFFFF)",
-  btnSettleBg: "var(--c-btn-settle-bg, #0F6B65)",
-  btnSettleText: "var(--c-btn-settle-text, #FFFFFF)",
-  badgeBrandBg: "var(--c-badge-brand-bg, #0F6B65)",
-  badgeBrandText: "var(--c-badge-brand-text, #FFFFFF)",
-  tealContrastText: "var(--c-teal-contrast-text, #FFFFFF)",
-  waBg: "#25D36615",
-  waBorder: "#25D36640",
-  waText: "#128C7E",
-  saffron: "#E39A2D",
-  purple: "#7B5EA7",
+  ink: "var(--c-ink, #2A241D)",
+  inkSoft: "var(--c-inkSoft, #776C5C)",
+  paper: "var(--c-paper, #F6F1E6)",
+  paperDark: "var(--c-paperDark, #EFE8DA)",
+  card: "var(--c-card, #FFFDF8)",
+  marigold: "var(--c-marigold, #C07A1E)",
+  marigoldDark: "var(--c-marigoldDark, #96560E)",
+  teal: "var(--c-teal, #1F6259)",
+  tealSoft: "var(--c-tealSoft, rgba(31, 98, 89, 0.10))",
+  tealDark: "var(--c-tealDark, #174B44)",
+  rust: "var(--c-rust, #B4432F)",
+  rustSoft: "var(--c-rustSoft, rgba(180, 67, 47, 0.10))",
+  positive: "var(--c-positive, #2E7D52)",
+  positiveSoft: "var(--c-positiveSoft, rgba(46, 125, 82, 0.10))",
+  info: "var(--c-info, #3F6C8A)",
+  infoSoft: "var(--c-infoSoft, rgba(63, 108, 138, 0.12))",
+  plum: "var(--c-plum, #8A4F63)",
+  plumSoft: "var(--c-plumSoft, rgba(138, 79, 99, 0.12))",
+  line: "var(--c-line, #E3D9C8)",
+  lineSoft: "var(--c-lineSoft, #EFE8DC)",
+  badgeYellowBg: "var(--c-badge-yellow-bg, rgba(192, 122, 30, 0.14))",
+  badgeYellowText: "var(--c-badge-yellow-text, #855414)",
+  modalOverlay: "var(--c-modal-overlay, rgba(35, 28, 20, 0.55))",
+  inputBg: "var(--c-input-bg, #FFFDF8)",
+  btnSettleBg: "var(--c-btn-settle-bg, #1F6259)",
+  btnSettleText: "var(--c-btn-settle-text, #FFFDF8)",
+  badgeBrandBg: "var(--c-badge-brand-bg, #1F6259)",
+  badgeBrandText: "var(--c-badge-brand-text, #FFFDF8)",
+  tealContrastText: "var(--c-teal-contrast-text, #FFFDF8)",
+  waBg: "var(--c-wa-bg, #E8F3EB)",
+  waBorder: "var(--c-wa-border, #3D8B5D)",
+  waText: "var(--c-wa-text, #1E5B36)",
+  waSolid: "var(--c-wa-solid, #2E7D52)",
+  waSolidText: "var(--c-wa-solid-text, #FFFDF8)",
+  saffron: "var(--c-marigoldDark, #96560E)",
+  purple: "var(--c-plum, #8A4F63)",
+  // Hero surface tokens (deep pine cover with cream type)
+  heroSurface: "var(--c-hero-surface, linear-gradient(140deg, #243A34 0%, #1B2C28 100%))",
+  heroBorder: "var(--c-hero-border, rgba(246, 241, 230, 0.14))",
+  heroText: "var(--c-hero-text, #F7F1E5)",
+  heroMuted: "var(--c-hero-muted, #C7BEAD)",
+  heroAccent: "var(--c-hero-accent, #EAB467)",
+  heroSuccess: "var(--c-hero-success, #9FD3B0)",
+  heroDanger: "var(--c-hero-danger, #F0B0A0)",
+  heroPanel: "var(--c-hero-panel, rgba(247, 241, 229, 0.06))",
+  heroPanelBorder: "var(--c-hero-panel-border, rgba(247, 241, 229, 0.12))",
+  heroCtaBg: "var(--c-hero-cta-bg, #EAB467)",
+  heroCtaText: "var(--c-hero-cta-text, #1B2A25)",
 };
 
 export const AVATAR_COLORS: Record<string, string> = {
-  m1: "#E39A2D",
-  m2: "#0F6B65",
-  m3: "#C2543A",
-  m4: "#7B5EA7",
-  m5: "#2A7FA6",
-  m6: "#D97706",
-  m7: "#059669",
-  m8: "#DC2626",
+  m1: "#A94F2C",
+  m2: "#1F6259",
+  m3: "#96402F",
+  m4: "#7D465A",
+  m5: "#395F7C",
+  m6: "#9C6B1C",
+  m7: "#477057",
+  m8: "#96402F",
 };
 
 export const PRESET_AVATAR_PALETTE = [
-  "#E39A2D", "#0F6B65", "#C2543A", "#7B5EA7", "#2A7FA6",
-  "#D97706", "#059669", "#DC2626", "#4B5563", "#0284C7"
+  "#A94F2C", "#1F6259", "#9C6B1C", "#7D465A", "#395F7C",
+  "#66733A", "#96402F", "#7F5F44", "#477057", "#8E6A1F",
 ];
 
 export interface CategoryInfo {
@@ -70,46 +92,76 @@ export interface CategoryInfo {
 
 const TRANSPORTATION_META: CategoryInfo = {
   icon: Car,
-  color: "#2A7FA6",
+  color: catToken("transportation", "color", "#3F6C8A"),
   label: "Transportation",
-  bg: "#DBEAFE",
-  text: "#1E40AF",
+  bg: catToken("transportation", "bg", "#E6EEF4"),
+  text: catToken("transportation", "text", "#2C536D"),
 };
 
 const ACCOMMODATION_META: CategoryInfo = {
   icon: Hotel,
-  color: "#7B5EA7",
+  color: catToken("accommodation", "color", "#8A4F63"),
   label: "Accommodation",
-  bg: "#E0E7FF",
-  text: "#3730A3",
+  bg: catToken("accommodation", "bg", "#F3E6EA"),
+  text: catToken("accommodation", "text", "#6E3A4E"),
 };
 
 const ACTIVITIES_META: CategoryInfo = {
   icon: Ticket,
-  color: "#9D174D",
+  color: catToken("activities", "color", "#B77A22"),
   label: "Activities",
-  bg: "#FCE7F3",
-  text: "#9D174D",
+  bg: catToken("activities", "bg", "#F7EEDB"),
+  text: catToken("activities", "text", "#7C5212"),
 };
 
 const OTHER_META: CategoryInfo = {
   icon: Tag,
-  color: "#5B6478",
+  color: catToken("other", "color", "#6F6658"),
   label: "Other",
-  bg: "#F1F5F9",
-  text: "#334155",
+  bg: catToken("other", "bg", "#EFEAE0"),
+  text: catToken("other", "text", "#544D41"),
 };
 
 export const CATEGORY_META: Record<string, CategoryInfo> = {
   // 8 Major Trip Categories + Other
-  Food: { icon: UtensilsCrossed, color: "#C2543A", label: "Food", bg: "#FEF3C7", text: "#92400E" },
+  Food: {
+    icon: UtensilsCrossed,
+    color: catToken("food", "color", "#B5562F"),
+    label: "Food",
+    bg: catToken("food", "bg", "#F7E7DC"),
+    text: catToken("food", "text", "#874122"),
+  },
   Accommodation: ACCOMMODATION_META,
   Transportation: TRANSPORTATION_META,
   Activities: ACTIVITIES_META,
-  Shopping: { icon: ShoppingBag, color: "#C77F1C", label: "Shopping", bg: "#F3E8FF", text: "#6B21A8" },
-  Groceries: { icon: ShoppingCart, color: "#166534", label: "Groceries", bg: "#DCFCE7", text: "#166534" },
-  Entertainment: { icon: Drama, color: "#9333EA", label: "Entertainment", bg: "#F3E8FF", text: "#6B21A8" },
-  Essentials: { icon: Briefcase, color: "#0F6B65", label: "Essentials", bg: "#E6F4F2", text: "#0B4F4B" },
+  Shopping: {
+    icon: ShoppingBag,
+    color: catToken("shopping", "color", "#6A7A3B"),
+    label: "Shopping",
+    bg: catToken("shopping", "bg", "#EEF0DF"),
+    text: catToken("shopping", "text", "#4D5B27"),
+  },
+  Groceries: {
+    icon: ShoppingCart,
+    color: catToken("groceries", "color", "#2E7D52"),
+    label: "Groceries",
+    bg: catToken("groceries", "bg", "#E4F0E8"),
+    text: catToken("groceries", "text", "#1F5B3D"),
+  },
+  Entertainment: {
+    icon: Drama,
+    color: catToken("entertainment", "color", "#9A4A56"),
+    label: "Entertainment",
+    bg: catToken("entertainment", "bg", "#F5E5E6"),
+    text: catToken("entertainment", "text", "#75333D"),
+  },
+  Essentials: {
+    icon: Briefcase,
+    color: catToken("essentials", "color", "#1F6B62"),
+    label: "Essentials",
+    bg: catToken("essentials", "bg", "#E3F0ED"),
+    text: catToken("essentials", "text", "#174F49"),
+  },
   Other: OTHER_META,
 
   // Legacy category aliases kept for backwards compatibility
@@ -175,8 +227,8 @@ export function getCategoryMeta(
   ) {
     return {
       ...TRANSPORTATION_META,
-      bg: TRANSPORTATION_META.bg || "#DBEAFE",
-      text: TRANSPORTATION_META.text || "#1E40AF",
+      bg: TRANSPORTATION_META.bg || catToken("transportation", "bg", "#E6EEF4"),
+      text: TRANSPORTATION_META.text || catToken("transportation", "text", "#2C536D"),
       resolvedCategory: "Transportation",
     };
   }
@@ -196,8 +248,8 @@ export function getCategoryMeta(
   ) {
     return {
       ...ACCOMMODATION_META,
-      bg: ACCOMMODATION_META.bg || "#E0E7FF",
-      text: ACCOMMODATION_META.text || "#3730A3",
+      bg: ACCOMMODATION_META.bg || catToken("accommodation", "bg", "#F3E6EA"),
+      text: ACCOMMODATION_META.text || catToken("accommodation", "text", "#6E3A4E"),
       resolvedCategory: "Accommodation",
     };
   }
@@ -215,8 +267,8 @@ export function getCategoryMeta(
   ) {
     return {
       ...ACTIVITIES_META,
-      bg: ACTIVITIES_META.bg || "#FCE7F3",
-      text: ACTIVITIES_META.text || "#9D174D",
+      bg: ACTIVITIES_META.bg || catToken("activities", "bg", "#F7EEDB"),
+      text: ACTIVITIES_META.text || catToken("activities", "text", "#7C5212"),
       resolvedCategory: "Activities",
     };
   }
@@ -225,8 +277,8 @@ export function getCategoryMeta(
   if (cLower === "others" || cLower === "other") {
     return {
       ...OTHER_META,
-      bg: OTHER_META.bg || "#F1F5F9",
-      text: OTHER_META.text || "#334155",
+      bg: OTHER_META.bg || catToken("other", "bg", "#EFEAE0"),
+      text: OTHER_META.text || catToken("other", "text", "#544D41"),
       resolvedCategory: "Other",
     };
   }
@@ -236,7 +288,7 @@ export function getCategoryMeta(
     const meta = CATEGORY_META[c];
     return {
       ...meta,
-      bg: meta.bg || `${meta.color}15`,
+      bg: meta.bg || catToken("other", "bg", "#EFEAE0"),
       text: meta.text || meta.color,
       resolvedCategory: meta.label,
     };
@@ -245,8 +297,8 @@ export function getCategoryMeta(
   // Fallback to Other
   return {
     ...OTHER_META,
-    bg: "#F1F5F9",
-    text: "#334155",
+    bg: OTHER_META.bg || catToken("other", "bg", "#EFEAE0"),
+    text: OTHER_META.text || catToken("other", "text", "#544D41"),
     resolvedCategory: c || "Other",
   };
 }

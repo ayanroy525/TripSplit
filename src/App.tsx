@@ -257,16 +257,16 @@ export default function App() {
   // 4. Loading State
   if (!isHydrated) {
     return (
-      <div className="min-h-screen bg-[var(--c-paper,#0F172A)] text-[var(--c-ink,#F8FAFC)] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-14 h-14 rounded-2xl bg-[var(--c-teal,#2DD4BF)] text-[var(--c-teal-contrast-text,#0F172A)] flex items-center justify-center shadow-lg animate-pulse mb-4">
+      <div className="min-h-screen bg-[var(--c-paper,#F6F1E6)] text-[var(--c-ink,#2A241D)] flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-14 h-14 rounded-2xl bg-[var(--c-teal,#1F6259)] text-[var(--c-teal-contrast-text,#FFFDF8)] flex items-center justify-center shadow-lg animate-pulse mb-4">
           <Compass size={28} />
         </div>
         <div className="text-base font-bold">Trip Expense Splitter</div>
-        <div className="text-xs text-[var(--c-inkSoft,#94A3B8)] mt-1">Loading saved trip state...</div>
+        <div className="text-xs text-[var(--c-inkSoft,#776C5C)] mt-1">Loading saved trip state...</div>
         <button
           type="button"
           onClick={() => setIsHydrated(true)}
-          className="mt-4 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[var(--c-paperDark,#1E293B)] border border-[var(--c-line,#334155)] hover:border-teal-400 text-teal-400 transition-colors cursor-pointer"
+          className="mt-4 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[var(--c-paperDark,#EFE8DA)] border border-[var(--c-line,#E3D9C8)] hover:border-[var(--c-teal)] text-[var(--c-teal)] transition-colors cursor-pointer"
         >
           Open App Now &rarr;
         </button>
@@ -517,8 +517,8 @@ export default function App() {
 
             <React.Suspense
               fallback={
-                <div className="py-16 flex flex-col items-center justify-center text-[var(--c-inkSoft,#94A3B8)]">
-                  <div className="w-8 h-8 rounded-full border-2 border-teal-500 border-t-transparent animate-spin mb-3" />
+                <div className="py-16 flex flex-col items-center justify-center text-[var(--c-inkSoft,#776C5C)]">
+                  <div className="w-8 h-8 rounded-full border-2 border-[var(--c-teal,#1F6259)] border-t-transparent animate-spin mb-3" />
                   <span className="text-xs font-semibold">Loading section...</span>
                 </div>
               }
@@ -573,10 +573,10 @@ export default function App() {
             setEditingExpense(null);
             setIsExpenseModalOpen(true);
           }}
-          className="hidden md:flex fixed bottom-8 right-8 z-40 text-white px-5 py-3.5 rounded-2xl shadow-xl items-center gap-2.5 font-extrabold text-sm hover:scale-105 active:scale-95 transition-all cursor-pointer border border-white/20"
+          className="hidden md:flex fixed bottom-8 right-8 z-40 text-[var(--c-teal-contrast-text,#FFFDF8)] px-5 py-3.5 rounded-2xl shadow-xl items-center gap-2.5 font-extrabold text-sm hover:scale-105 active:scale-95 transition-all cursor-pointer border border-[var(--c-line)]"
           style={{
-            background: "linear-gradient(135deg, #0D7A72 0%, #14B8A6 100%)",
-            boxShadow: "0 12px 28px -6px rgba(20, 184, 166, 0.45)",
+            background: "var(--c-teal, #1F6259)",
+            boxShadow: "0 12px 28px -6px rgba(31, 98, 89, 0.35)",
           }}
           title="Add new expense"
         >

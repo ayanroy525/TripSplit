@@ -166,8 +166,8 @@ export function JoinTripModal({ currentTrip, initialCode = "", onJoinTripSuccess
                   width: 28,
                   height: 28,
                   borderRadius: "50%",
-                  backgroundColor: authUser.avatarColor || "#0F6B65",
-                  color: "#ffffff",
+                  backgroundColor: authUser.avatarColor || "#1F6259",
+                  color: C.tealContrastText,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -345,7 +345,7 @@ export function JoinTripModal({ currentTrip, initialCode = "", onJoinTripSuccess
                   fontSize: 11,
                   fontWeight: 800,
                   background: C.teal,
-                  color: "#ffffff",
+                  color: C.tealContrastText,
                   padding: "2px 8px",
                   borderRadius: 6,
                 }}
@@ -429,7 +429,7 @@ export function JoinTripModal({ currentTrip, initialCode = "", onJoinTripSuccess
               borderRadius: 10,
               border: "none",
               background: C.teal,
-              color: "#ffffff",
+              color: C.tealContrastText,
               fontSize: 13.5,
               fontWeight: 800,
               cursor: isJoining || isValidating ? "not-allowed" : "pointer",
@@ -437,7 +437,7 @@ export function JoinTripModal({ currentTrip, initialCode = "", onJoinTripSuccess
               alignItems: "center",
               justifyContent: "center",
               gap: 8,
-              boxShadow: "0 4px 12px rgba(15, 107, 101, 0.25)",
+              boxShadow: "0 1px 2px rgba(42, 36, 29, 0.14)",
             }}
           >
             {isJoining ? (

@@ -406,7 +406,7 @@ export function CreateTripForm({
               style={{
                 padding: "6px 8px",
                 borderRadius: 6,
-                border: `1px solid ${m.name ? "#25D366" : C.line}`,
+                border: `1px solid ${m.name ? C.waBorder : C.line}`,
                 background: C.card,
                 fontSize: 12,
               }}
@@ -462,7 +462,7 @@ export function CreateTripForm({
             borderRadius: 8,
             border: "none",
             background: C.teal,
-            color: "#ffffff",
+            color: C.tealContrastText,
             fontSize: 13,
             fontWeight: 800,
             cursor: "pointer",
