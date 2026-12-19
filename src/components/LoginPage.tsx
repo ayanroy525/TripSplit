@@ -207,11 +207,10 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           gap: 8,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: "1 1 auto" }}>
           <div
+            className="w-9 h-9 sm:w-[38px] sm:h-[38px] shrink-0"
             style={{
-              width: 38,
-              height: 38,
               borderRadius: 12,
               background: "var(--c-card, #FFFDF8)",
               display: "flex",
@@ -232,13 +231,16 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           </div>
           <div style={{ minWidth: 0 }}>
             <h1
-              className="text-base sm:text-[19px]"
+              className="text-base sm:text-[19px] truncate"
               style={{
                 fontWeight: 800,
                 color: C.ink,
                 margin: 0,
                 letterSpacing: "-0.02em",
                 lineHeight: 1.2,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
               }}
             >
               TravelSplit
@@ -252,10 +254,11 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <ThemeToggle compact />
           <button
             type="button"
+            aria-label="Explore as Guest"
             onClick={() => {
               continueAsGuest();
               if (onSuccess) onSuccess();
@@ -276,7 +279,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             }}
           >
             <span className="hidden md:inline">Explore as Guest</span>
-            <span className="inline md:hidden">Guest</span>
+            <span className="hidden min-[400px]:inline md:hidden">Guest</span>
             <ArrowRight size={13} />
           </button>
         </div>

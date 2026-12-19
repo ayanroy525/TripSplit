@@ -112,64 +112,66 @@ html, body {
 [data-theme="dark"], .dark {
   color-scheme: dark;
 
-  --c-ink: #F2EBDF;
-  --c-inkSoft: #A89D8C;
-  --c-paper: #1A1714;
-  --c-paperDark: #221E19;
-  --c-card: #26211C;
+  /* Midnight ink: neutral charcoal surfaces, cool white type, saturated
+     pine primary. Pairs with the warm light theme via the shared hero. */
+  --c-ink: #F1F4F6;
+  --c-inkSoft: #98A2AF;
+  --c-paper: #101317;
+  --c-paperDark: #171C22;
+  --c-card: #1B2129;
 
-  --c-marigold: #E0AB58;
-  --c-marigoldDark: #D0963F;
-  --c-teal: #82B9A8;
-  --c-tealSoft: rgba(130, 185, 168, 0.12);
-  --c-tealDark: #2E5D53;
-  --c-teal-contrast-text: #16201C;
+  --c-marigold: #E3B25F;
+  --c-marigoldDark: #C79A45;
+  --c-teal: #63BBA6;
+  --c-tealSoft: rgba(99, 187, 166, 0.13);
+  --c-tealDark: #3E8F7B;
+  --c-teal-contrast-text: #05201A;
 
-  --c-rust: #E5927E;
-  --c-rustSoft: rgba(229, 146, 126, 0.12);
-  --c-positive: #8CC9A2;
-  --c-positiveSoft: rgba(140, 201, 162, 0.12);
-  --c-info: #A9CADE;
-  --c-infoSoft: rgba(169, 202, 222, 0.14);
-  --c-plum: #D3A0B0;
-  --c-plumSoft: rgba(211, 160, 176, 0.14);
+  --c-rust: #F0937F;
+  --c-rustSoft: rgba(240, 147, 127, 0.13);
+  --c-positive: #74D1A0;
+  --c-positiveSoft: rgba(116, 209, 160, 0.13);
+  --c-info: #9CC3E5;
+  --c-infoSoft: rgba(156, 195, 229, 0.14);
+  --c-plum: #D8A7BC;
+  --c-plumSoft: rgba(216, 167, 188, 0.14);
 
-  --c-line: rgba(235, 223, 203, 0.14);
-  --c-lineSoft: rgba(235, 223, 203, 0.08);
+  --c-line: rgba(255, 255, 255, 0.10);
+  --c-lineSoft: rgba(255, 255, 255, 0.06);
 
-  --c-wa-bg: #1E3527;
-  --c-wa-text: #9BD4AE;
-  --c-wa-border: #4E9A6B;
-  --c-wa-solid: #3F8F60;
-  --c-wa-solid-text: #F7F3EA;
+  --c-wa-bg: rgba(63, 168, 124, 0.16);
+  --c-wa-text: #8FD6B4;
+  --c-wa-border: #3FA87C;
+  --c-wa-solid: #35946B;
+  --c-wa-solid-text: #F2F7F4;
 
-  --c-badge-yellow-bg: rgba(224, 171, 88, 0.14);
-  --c-badge-yellow-text: #EBC17C;
-  --c-modal-overlay: rgba(10, 8, 6, 0.72);
-  --c-input-bg: #221E19;
-  --c-card-unread: rgba(130, 185, 168, 0.10);
-  --c-btn-settle-bg: #82B9A8;
-  --c-btn-settle-text: #16201C;
-  --c-badge-brand-bg: rgba(130, 185, 168, 0.16);
-  --c-badge-brand-text: #A8D2C4;
+  --c-badge-yellow-bg: rgba(227, 178, 95, 0.15);
+  --c-badge-yellow-text: #EBC987;
+  --c-modal-overlay: rgba(4, 6, 9, 0.74);
+  --c-input-bg: #141A20;
+  --c-card-unread: rgba(99, 187, 166, 0.10);
+  --c-btn-settle-bg: #63BBA6;
+  --c-btn-settle-text: #05201A;
+  --c-badge-brand-bg: rgba(99, 187, 166, 0.16);
+  --c-badge-brand-text: #8FD0BF;
 
-  --c-glass-header: rgba(26, 23, 20, 0.94);
-  --c-glass-border: rgba(235, 223, 203, 0.12);
-  --c-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --c-glass-header: rgba(16, 19, 23, 0.94);
+  --c-glass-border: rgba(255, 255, 255, 0.09);
+  --c-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   --c-hero-glow: none;
   --c-mesh-bg: none;
 
-  --c-hero-surface: linear-gradient(140deg, #22352F 0%, #1A2925 100%);
-  --c-hero-border: rgba(235, 223, 203, 0.12);
-  --c-hero-text: #F4EDE0;
-  --c-hero-muted: #BDB3A1;
-  --c-hero-accent: #E7B466;
-  --c-hero-success: #A4D4B5;
-  --c-hero-danger: #F0B3A3;
-  --c-hero-panel: rgba(244, 237, 224, 0.06);
-  --c-hero-panel-border: rgba(244, 237, 224, 0.12);
-  --c-hero-cta-bg: #E7B466;
-  --c-hero-cta-text: #1B2924;
+  --c-hero-surface: linear-gradient(140deg, #1D2B25 0%, #121D18 100%);
+  --c-hero-border: rgba(255, 255, 255, 0.10);
+  --c-hero-text: #F2F4F1;
+  --c-hero-muted: #ACB5AC;
+  --c-hero-accent: #E3B25F;
+  --c-hero-success: #8FD6B4;
+  --c-hero-danger: #F0A794;
+  --c-hero-panel: rgba(255, 255, 255, 0.06);
+  --c-hero-panel-border: rgba(255, 255, 255, 0.11);
+  --c-hero-cta-bg: #E3B25F;
+  --c-hero-cta-text: #221A08;
 
   --c-cat-food-bg: rgba(224, 138, 105, 0.16);
   --c-cat-food-text: #EFB596;
@@ -192,14 +194,13 @@ html, body {
   --c-cat-entertainment-bg: rgba(202, 126, 138, 0.16);
   --c-cat-entertainment-text: #E4B0B8;
   --c-cat-entertainment-color: #CA7E8A;
-  --c-cat-essentials-bg: rgba(127, 181, 163, 0.16);
-  --c-cat-essentials-text: #A9D3C7;
-  --c-cat-essentials-color: #7FB5A3;
+  --c-cat-essentials-bg: rgba(99, 187, 166, 0.16);
+  --c-cat-essentials-text: #9AD6C6;
+  --c-cat-essentials-color: #63BBA6;
   --c-cat-other-bg: rgba(176, 163, 144, 0.16);
   --c-cat-other-text: #CCC0AD;
   --c-cat-other-color: #AFA392;
 }
-
 body {
   background-color: var(--c-paper);
   background-image: var(--c-mesh-bg);

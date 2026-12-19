@@ -61,6 +61,14 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
       }
     };
 
+    // Also poll while the tab stays open, so a long-lived tab surfaces the
+    // "new version available" banner without needing a reload first.
+    const updateInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible" && registrationRef) {
+        registrationRef.update().catch(() => {});
+      }
+    }, 60_000);
+
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange);
     }
@@ -90,6 +98,7 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     }
 
     return () => {
+      window.clearInterval(updateInterval);
       if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
         navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
       }

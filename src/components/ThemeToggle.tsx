@@ -60,7 +60,7 @@ export function ThemeToggle({ variant = "segmented", compact = false }: ThemeTog
               aria-checked={isSelected}
               onClick={() => setTheme(opt.mode)}
               title={`${opt.label} mode`}
-              className={compact ? "px-2 py-1" : "px-2 py-1.5 sm:px-2.5 sm:py-1.5"}
+              className={compact ? "px-2 py-1 min-w-[30px] min-h-[28px]" : "px-2 py-1.5 sm:px-2.5 sm:py-1.5"}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -94,9 +94,12 @@ export function ThemeToggle({ variant = "segmented", compact = false }: ThemeTog
                 }
               />
               <span className="hidden sm:inline">{opt.label}</span>
-              <span className={isSelected ? "inline sm:hidden" : "hidden min-[400px]:inline sm:hidden"}>
-                {opt.shortLabel}
-              </span>
+              {/* Compact mode is icon-only on small screens so headers never overflow */}
+              {!compact && (
+                <span className="hidden min-[400px]:inline sm:hidden">
+                  {opt.shortLabel}
+                </span>
+              )}
             </button>
           );
         })}
