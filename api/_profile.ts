@@ -10,6 +10,7 @@ import {
   getLocalStore,
   saveLocalStore,
   validateWithSchema,
+  normalizePhoneLast10,
   logSecurityEvent,
   withSentry,
 } from "./_shared.js";
@@ -198,6 +199,21 @@ async function handler(req: any, res: any) {
     setClauses.push("updated_at = NOW()");
 
     try {
+      // Identity BEFORE this update, used to sync the photo onto duplicate
+      // account rows (same person, different signup ids/emails).
+      let preEmail = "";
+      let prePhone: string | null = null;
+      if (hasAvatarUrl) {
+        try {
+          const curRes = await dbPool.query(
+            "SELECT email, phone FROM public.users WHERE id = $1 LIMIT 1;",
+            [userId]
+          );
+          preEmail = curRes.rows[0]?.email || "";
+          prePhone = curRes.rows[0]?.phone || null;
+        } catch {}
+      }
+
       const updateRes = await dbPool.query(
         `UPDATE public.users
          SET ${setClauses.join(", ")}
@@ -208,6 +224,29 @@ async function handler(req: any, res: any) {
       const row = updateRes.rows?.[0];
       if (!row) {
         return sendJson(res, 404, { success: false, error: "User profile not found." });
+      }
+
+      // Keep duplicate account rows (same email/phone, different ids) in
+      // sync so removing the photo here does not resurrect it elsewhere
+      // via avatar fallback matching. Best-effort: main row already saved.
+      if (hasAvatarUrl) {
+        const matchEmail = String(preEmail || row.email || "").trim().toLowerCase();
+        const matchPhone = normalizePhoneLast10(prePhone || row.phone);
+        if (matchEmail || matchPhone) {
+          try {
+            await dbPool.query(
+              `UPDATE public.users
+               SET avatar_url = $1, updated_at = NOW()
+               WHERE id <> $2
+                 AND (($3 <> '' AND LOWER(TRIM(COALESCE(email, ''))) = $3)
+                   OR ($4 <> '' AND LENGTH(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g')) >= 10
+                       AND RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $4));`,
+              [updates.avatarUrl ?? null, userId, matchEmail, matchPhone]
+            );
+          } catch (propErr) {
+            console.error("Duplicate-account avatar sync failed:", propErr);
+          }
+        }
       }
       logSecurityEvent("PROFILE_UPDATED", {
         userId,
@@ -246,6 +285,23 @@ async function handler(req: any, res: any) {
     updated_at: new Date().toISOString(),
   };
   store.users[idx] = updated;
+
+  if (hasAvatarUrl) {
+    const matchEmails = new Set(
+      [current.email, updated.email].map((e) => String(e || "").trim().toLowerCase()).filter(Boolean)
+    );
+    const matchPhones = new Set(
+      [normalizePhoneLast10(current.phone), normalizePhoneLast10(updated.phone)].filter(Boolean)
+    );
+    for (const u of store.users) {
+      if (u.id === userId) continue;
+      const em = String(u.email || "").trim().toLowerCase();
+      const ph = normalizePhoneLast10(u.phone);
+      if ((em && matchEmails.has(em)) || (ph && matchPhones.has(ph))) {
+        (u as any).avatar_url = updates.avatarUrl as string | null;
+      }
+    }
+  }
   saveLocalStore(store);
 
   logSecurityEvent("PROFILE_UPDATED", {

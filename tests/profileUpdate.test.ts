@@ -414,6 +414,35 @@ describe("Profile update endpoint", () => {
     expect(emptyRes._status).toBe(400);
   });
 
+  it("syncs photo set/clear to duplicate account rows sharing email or phone", async () => {
+    const store = getLocalStore();
+    const main = store.users.find((u) => u.id === OTHER_ID) as any;
+    main.phone = "+91 99999 00000";
+    const dupByEmail = { ...makeUser("u_dup_email", "other@example.com", "Other B Dup") } as any;
+    const dupByPhone = { ...makeUser("u_dup_phone", "dup-phone@example.com", "Other B Phone"), phone: "+91 99999 00000" } as any;
+    const unrelated = { ...makeUser("u_unrelated", "unrelated@example.com", "Unrelated") } as any;
+    store.users.push(dupByEmail, dupByPhone, unrelated);
+    saveLocalStore(store);
+
+    const up = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", {
+      avatarUrl: await photoV1(),
+    });
+    expect(up._status).toBe(200);
+    const saved = up._body?.user?.avatarUrl as string;
+    expect(saved).toMatch(/^data:image\/jpeg;base64,/);
+    expect(dupByEmail.avatar_url).toBe(saved);
+    expect(dupByPhone.avatar_url).toBe(saved);
+    expect(unrelated.avatar_url).toBeUndefined();
+
+    const rm = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", {
+      avatarUrl: null,
+    });
+    expect(rm._status).toBe(200);
+    expect(dupByEmail.avatar_url).toBeNull();
+    expect(dupByPhone.avatar_url).toBeNull();
+    expect(getLocalStore().users.find((u) => u.id === OTHER_ID)?.avatar_url).toBeNull();
+  });
+
   it("compresses an oversized uncompressed upload to a 200x200 JPEG under the stored cap", async () => {
     const big = new Jimp({ width: 1000, height: 750 });
     big.scan(0, 0, 1000, 750, function (x, y, idx) {
