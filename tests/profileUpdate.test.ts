@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { Jimp } from "jimp";
 import crypto from "crypto";
 import loginHandler from "../api/auth/login";
 import userTripsHandler from "../api/user-trips";
@@ -16,8 +17,21 @@ import { mapServerTripToClientTrip } from "../src/utils/storage/mappers";
 const OWNER_ID = "u_profile_owner";
 const OTHER_ID = "u_profile_other";
 const TRIP_ID = "trip_profile_shared";
-const PHOTO_V1 = "data:image/jpeg;base64,UFJPRklMRV9QSE9UT19WMQ==";
-const PHOTO_V2 = "data:image/jpeg;base64,UFJPRklMRV9QSE9UT19WMg==";
+// Real JPEG payloads generated at runtime (the endpoint decodes and
+// re-encodes uploads, so placeholder base64 strings are not valid input).
+async function makeJpegDataUrl(r: number, g: number, b: number): Promise<string> {
+  const img = new Jimp({ width: 16, height: 16 });
+  img.scan(0, 0, 16, 16, function (x, y, idx) {
+    this.bitmap.data[idx] = r;
+    this.bitmap.data[idx + 1] = g;
+    this.bitmap.data[idx + 2] = b;
+    this.bitmap.data[idx + 3] = 255;
+  });
+  const buf = await img.getBuffer("image/jpeg", { quality: 82 });
+  return `data:image/jpeg;base64,${buf.toString("base64")}`;
+}
+const photoV1 = () => makeJpegDataUrl(200, 80, 40);
+const photoV2 = () => makeJpegDataUrl(30, 120, 200);
 
 function createMockReq(opts: {
   method?: string;
@@ -207,15 +221,18 @@ describe("Profile update endpoint", () => {
 
   it("persists a profile photo for the cookie-authenticated user and exposes it to other trip members", async () => {
     const res = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", {
-      avatarUrl: PHOTO_V1,
+      avatarUrl: await photoV1(),
     });
     expect(res._status).toBe(200);
     expect(res._body?.success).toBe(true);
-    expect(res._body?.user?.avatarUrl).toBe(PHOTO_V1);
+    // Server compresses/re-encodes uploads; the stored value is the compressed JPEG.
+    const savedPhoto = res._body?.user?.avatarUrl as string;
+    expect(savedPhoto).toMatch(/^data:image\/jpeg;base64,/);
+    expect(savedPhoto.length).toBeLessThan(700000);
 
     const store = getLocalStore();
     const other = store.users.find((u) => u.id === OTHER_ID);
-    expect(other?.avatar_url).toBe(PHOTO_V1);
+    expect(other?.avatar_url).toBe(savedPhoto);
 
     const listRes = createMockRes();
     await userTripsHandler(
@@ -229,16 +246,19 @@ describe("Profile update endpoint", () => {
     expect(listRes._status).toBe(200);
     const trip = listRes._body?.trips?.find((t: any) => t.id === TRIP_ID);
     const listedMember = trip?.members?.find((m: any) => m.user_id === OTHER_ID);
-    expect(listedMember?.avatar_url).toBe(PHOTO_V1);
+    expect(listedMember?.avatar_url).toBe(savedPhoto);
     const mapped = mapServerTripToClientTrip(trip);
-    expect(mapped.members.find((m) => m.userId === OTHER_ID)?.avatarUrl).toBe(PHOTO_V1);
+    expect(mapped.members.find((m) => m.userId === OTHER_ID)?.avatarUrl).toBe(savedPhoto);
 
     // Replacing then removing the photo propagates without touching trip_members.
     const replaceRes = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", {
-      avatarUrl: PHOTO_V2,
+      avatarUrl: await photoV2(),
     });
     expect(replaceRes._status).toBe(200);
-    expect(getLocalStore().users.find((u) => u.id === OTHER_ID)?.avatar_url).toBe(PHOTO_V2);
+    const savedPhoto2 = replaceRes._body?.user?.avatarUrl as string;
+    expect(savedPhoto2).toMatch(/^data:image\/jpeg;base64,/);
+    expect(savedPhoto2).not.toBe(savedPhoto);
+    expect(getLocalStore().users.find((u) => u.id === OTHER_ID)?.avatar_url).toBe(savedPhoto2);
     expect(
       getLocalStore().trip_members.find((m) => m.user_id === OTHER_ID)?.avatar_url
     ).toBeUndefined();
@@ -269,7 +289,9 @@ describe("Profile update endpoint", () => {
   it("shows the photo when the member row links to a stale id but matches by email or phone", async () => {
     // Fragmented legacy identity: the photo lives on the real account row,
     // while the trip member row still points at an old random user_id.
-    await updateProfileAs(OTHER_ID, "other@example.com", "Other B", { avatarUrl: PHOTO_V1 });
+    const firstUpload = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", { avatarUrl: await photoV1() });
+    const savedPhoto = firstUpload._body?.user?.avatarUrl as string;
+    expect(savedPhoto).toMatch(/^data:image\/jpeg;base64,/);
 
     const store = getLocalStore();
     const other = store.users.find((u) => u.id === OTHER_ID) as any;
@@ -296,13 +318,13 @@ describe("Profile update endpoint", () => {
     };
 
     // Email fallback finds the photo despite the stale user_id.
-    expect((await fetchListedAvatar())?.avatar_url).toBe(PHOTO_V1);
+    expect((await fetchListedAvatar())?.avatar_url).toBe(savedPhoto);
 
     // Phone fallback works when the email no longer matches.
     member.email = "someone-else@example.com";
     member.phone = "+91 99999 00000";
     saveLocalStore(store);
-    expect((await fetchListedAvatar())?.avatar_url).toBe(PHOTO_V1);
+    expect((await fetchListedAvatar())?.avatar_url).toBe(savedPhoto);
 
     // No id/email/phone match -> no photo (initials fallback downstream).
     member.email = "nobody@example.com";
@@ -312,7 +334,9 @@ describe("Profile update endpoint", () => {
   });
 
   it("supports partial profile edits and preserves unrelated fields", async () => {
-    await updateProfileAs(OTHER_ID, "other@example.com", "Other B", { avatarUrl: PHOTO_V1 });
+    const firstUpload = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", { avatarUrl: await photoV1() });
+    const savedPhoto = firstUpload._body?.user?.avatarUrl as string;
+    expect(savedPhoto).toMatch(/^data:image\/jpeg;base64,/);
 
     const res = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", {
       name: "Other B Updated",
@@ -327,7 +351,7 @@ describe("Profile update endpoint", () => {
       phone: "+91 99999 00000",
       bio: "New bio",
       avatarColor: "#123ABC",
-      avatarUrl: PHOTO_V1,
+      avatarUrl: savedPhoto,
     });
 
     const clearRes = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", {
@@ -337,7 +361,7 @@ describe("Profile update endpoint", () => {
     expect(clearRes._status).toBe(200);
     expect(clearRes._body?.user?.phone).toBeUndefined();
     expect(clearRes._body?.user?.bio).toBeUndefined();
-    expect(clearRes._body?.user?.avatarUrl).toBe(PHOTO_V1);
+    expect(clearRes._body?.user?.avatarUrl).toBe(savedPhoto);
   });
 
   it("rejects unauthenticated, CSRF-invalid, malformed, and identity-injection updates", async () => {
@@ -347,7 +371,7 @@ describe("Profile update endpoint", () => {
         method: "POST",
         url: "/api/auth/profile",
         query: { action: "profile" },
-        body: { avatarUrl: PHOTO_V1 },
+        body: { avatarUrl: await photoV1() },
       }),
       unauthRes
     );
@@ -361,7 +385,7 @@ describe("Profile update endpoint", () => {
           url: "/api/auth/profile",
           query: { action: "profile" },
           headers: authCookie(OTHER_ID, "other@example.com", "Other B"),
-          body: { avatarUrl: PHOTO_V1 },
+          body: { avatarUrl: await photoV1() },
         }),
         headers: {
           cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(
@@ -375,7 +399,7 @@ describe("Profile update endpoint", () => {
 
     const injectRes = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", {
       userId: OWNER_ID,
-      avatarUrl: PHOTO_V1,
+      avatarUrl: await photoV1(),
     });
     expect(injectRes._status).toBe(400);
     expect(getLocalStore().users.find((u) => u.id === OWNER_ID)?.avatar_url).toBeUndefined();
@@ -388,6 +412,34 @@ describe("Profile update endpoint", () => {
 
     const emptyRes = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", {});
     expect(emptyRes._status).toBe(400);
+  });
+
+  it("compresses an oversized uncompressed upload to a 200x200 JPEG under the stored cap", async () => {
+    const big = new Jimp({ width: 1000, height: 750 });
+    big.scan(0, 0, 1000, 750, function (x, y, idx) {
+      this.bitmap.data[idx] = (x * 7 + y * 13) % 251;
+      this.bitmap.data[idx + 1] = (x * 3 + y * 11) % 241;
+      this.bitmap.data[idx + 2] = (x + y) % 239;
+      this.bitmap.data[idx + 3] = 255;
+    });
+    const png = await big.getBuffer("image/png");
+    const dataUrl = `data:image/png;base64,${png.toString("base64")}`;
+    // Larger than the old stored cap: rejected before, compressed now.
+    expect(dataUrl.length).toBeGreaterThan(700000);
+
+    const res = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", {
+      avatarUrl: dataUrl,
+    });
+    expect(res._status).toBe(200);
+    const saved = res._body?.user?.avatarUrl as string;
+    expect(saved.startsWith("data:image/jpeg;base64,")).toBe(true);
+    expect(saved.length).toBeLessThan(700000);
+    expect(saved.length).toBeLessThan(dataUrl.length);
+
+    const decoded = await Jimp.read(Buffer.from(saved.split(",")[1], "base64"));
+    expect(decoded.width).toBe(200);
+    expect(decoded.height).toBe(200);
+    expect(getLocalStore().users.find((u) => u.id === OTHER_ID)?.avatar_url).toBe(saved);
   });
 
   it("updates the database user scoped to the verified session id", async () => {
@@ -407,7 +459,7 @@ describe("Profile update endpoint", () => {
                 email: "other@example.com",
                 phone: null,
                 avatar_color: "#0F6B65",
-                avatar_url: PHOTO_V1,
+                avatar_url: (params.find((p: any) => typeof p === "string" && p.startsWith("data:image/jpeg")) as string) || "",
                 bio: "Travel Enthusiast",
                 created_at: new Date().toISOString(),
               },
@@ -420,17 +472,18 @@ describe("Profile update endpoint", () => {
     setPoolForTesting(mockPool);
 
     const res = await updateProfileAs(OTHER_ID, "other@example.com", "Other B", {
-      avatarUrl: PHOTO_V1,
+      avatarUrl: await photoV1(),
     });
     expect(res._status).toBe(200);
-    expect(res._body?.user?.avatarUrl).toBe(PHOTO_V1);
+    expect(res._body?.user?.avatarUrl).toMatch(/^data:image\/jpeg;base64,/);
 
     const updateCall = calls.find(
       (c) => c.sql.includes("UPDATE public.users") && c.sql.includes("avatar_url")
     );
     expect(updateCall).toBeTruthy();
     expect(updateCall?.params[0]).toBe(OTHER_ID);
-    expect(updateCall?.params).toContain(PHOTO_V1);
+    // The persisted param is the server-compressed JPEG, identical to the response.
+    expect(updateCall?.params).toContain(res._body?.user?.avatarUrl);
     expect(updateCall?.sql).toContain("WHERE id = $1");
   });
 });

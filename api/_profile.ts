@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Jimp } from "jimp";
 import {
   getDbPool,
   isLocalStoreAllowed,
@@ -13,11 +14,17 @@ import {
   withSentry,
 } from "./_shared.js";
 
-const MAX_AVATAR_URL_LENGTH = 700000;
+// Uploads may arrive uncompressed from any client, so accept a larger
+// payload (bounded by the platform body limit), then ALWAYS store the
+// server-compressed 200x200 JPEG. The stored cap matches the DB/RPC limits.
+const MAX_AVATAR_INPUT_LENGTH = 4000000;
+const MAX_STORED_AVATAR_URL_LENGTH = 700000;
+const AVATAR_SIZE_PX = 200;
+const AVATAR_JPEG_QUALITY = 82;
 
 const avatarUrlSchema = z
   .string()
-  .max(MAX_AVATAR_URL_LENGTH, "Profile photo is too large.")
+  .max(MAX_AVATAR_INPUT_LENGTH, "Profile photo is too large.")
   .nullable()
   .optional()
   .superRefine((value, ctx) => {
@@ -49,6 +56,25 @@ const profileUpdateSchema = z
     bio: z.string().trim().max(500, "Bio is too long.").nullable().optional(),
   })
   .strict();
+
+/**
+ * Decode a base64 image data URL, center-crop/resize to a 200x200 avatar,
+ * and re-encode as JPEG. Throws on undecodable input (caller returns 400).
+ */
+async function compressAvatarDataUrl(dataUrl: string): Promise<string> {
+  const match = /^data:image\/[^;,]+;base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUrl.trim());
+  if (!match) {
+    throw new Error("Unsupported profile photo format.");
+  }
+  const buffer = Buffer.from(match[1].replace(/\s/g, ""), "base64");
+  if (!buffer.length) {
+    throw new Error("Empty profile photo.");
+  }
+  const image = await Jimp.read(buffer);
+  image.cover({ w: AVATAR_SIZE_PX, h: AVATAR_SIZE_PX });
+  const compressed = await image.getBuffer("image/jpeg", { quality: AVATAR_JPEG_QUALITY });
+  return `data:image/jpeg;base64,${compressed.toString("base64")}`;
+}
 
 function normalizeNullable(value: string | null | undefined): string | null | undefined {
   if (value === undefined) return undefined;
@@ -122,6 +148,24 @@ async function handler(req: any, res: any) {
 
   if (!hasName && !hasPhone && !hasAvatarColor && !hasAvatarUrl && !hasBio) {
     return sendJson(res, 400, { success: false, error: "No profile changes were provided." });
+  }
+
+  // Compress data-URL photos server-side so stored avatars stay small no
+  // matter what the client sent. https URLs are external links and are
+  // stored as-is (never fetched server-side).
+  if (hasAvatarUrl && typeof updates.avatarUrl === "string" && updates.avatarUrl.startsWith("data:")) {
+    try {
+      const compressed = await compressAvatarDataUrl(updates.avatarUrl);
+      if (compressed.length > MAX_STORED_AVATAR_URL_LENGTH) {
+        return sendJson(res, 400, { success: false, error: "Profile photo is too large." });
+      }
+      updates.avatarUrl = compressed;
+    } catch {
+      return sendJson(res, 400, {
+        success: false,
+        error: "Could not process that image. Please upload a valid JPEG, PNG, or WebP photo.",
+      });
+    }
   }
 
   const userId = authResult.userId;
