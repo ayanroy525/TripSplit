@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import crypto from "crypto";
-import profileHandler from "../api/auth/profile";
+import loginHandler from "../api/auth/login";
 import userTripsHandler from "../api/user-trips";
 import {
   setPoolForTesting,
@@ -124,10 +124,11 @@ function updateProfileAs(
   extraHeaders: Record<string, string> = {}
 ) {
   const res = createMockRes();
-  return profileHandler(
+  return loginHandler(
     createMockReq({
       method: "POST",
       url: "/api/auth/profile",
+      query: { action: "profile" },
       headers: { ...authCookie(userId, email, name), ...extraHeaders },
       body,
     }),
@@ -296,18 +297,24 @@ describe("Profile update endpoint", () => {
 
   it("rejects unauthenticated, CSRF-invalid, malformed, and identity-injection updates", async () => {
     const unauthRes = createMockRes();
-    await profileHandler(
-      createMockReq({ method: "POST", url: "/api/auth/profile", body: { avatarUrl: PHOTO_V1 } }),
+    await loginHandler(
+      createMockReq({
+        method: "POST",
+        url: "/api/auth/profile",
+        query: { action: "profile" },
+        body: { avatarUrl: PHOTO_V1 },
+      }),
       unauthRes
     );
     expect(unauthRes._status).toBe(401);
 
     const csrfRes = createMockRes();
-    await profileHandler(
+    await loginHandler(
       {
         ...createMockReq({
           method: "POST",
           url: "/api/auth/profile",
+          query: { action: "profile" },
           headers: authCookie(OTHER_ID, "other@example.com", "Other B"),
           body: { avatarUrl: PHOTO_V1 },
         }),

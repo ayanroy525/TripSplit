@@ -24,6 +24,7 @@ import {
   logSecurityEvent,
   withSentry,
 } from "../_shared.js";
+import profileHandler from "../_profile.js";
 
 function getSupabaseAuthConfig(): { url: string; anonKey: string } {
   const url = (
@@ -108,6 +109,12 @@ async function handler(req: any, res: any) {
   const queryAction = String(req.query?.action || body?.action || "").trim();
   const clientIp = getClientIp(req);
   const dbPool = getDbPool();
+
+  // Profile updates are served through this existing function (rewritten from
+  // /api/auth/profile) to stay within the Vercel Hobby serverless-function limit.
+  if (queryAction === "profile" || url.split("?")[0].endsWith("/profile")) {
+    return profileHandler(req, res);
+  }
 
   // 0. Handle /api/auth/logout (or ?action=logout)
   if (queryAction === "logout" || url.includes("/logout")) {

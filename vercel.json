@@ -48,6 +48,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/auth/profile",
+      "destination": "/api/auth/login?action=profile"
+    },
+    {
       "source": "/api/auth/logout",
       "destination": "/api/auth/login?action=logout"
     },

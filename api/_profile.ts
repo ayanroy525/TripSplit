@@ -11,7 +11,7 @@ import {
   validateWithSchema,
   logSecurityEvent,
   withSentry,
-} from "../_shared.js";
+} from "./_shared.js";
 
 const MAX_AVATAR_URL_LENGTH = 700000;
 
