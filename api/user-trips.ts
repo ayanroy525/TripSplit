@@ -5,6 +5,7 @@ import {
   setCorsHeaders,
   sendJson,
   getFullTripsForUser,
+  MEMBER_AVATAR_LATERAL_JOIN,
   withSentry,
 } from "./_shared.js";
 import type { ApiRequest, ApiResponse, DbRecord, DbTripChildRow } from "./_types.js";
@@ -104,10 +105,9 @@ async function handler(req: ApiRequest, res: ApiResponse) {
     const tripIds = trips.map((t) => t.id);
     const [membersRes, expensesRes, paymentsRes, activitiesRes] = await Promise.all([
       dbPool.query<DbTripChildRow>(
-        `SELECT tm.*, NULLIF(u.avatar_url, '') AS avatar_url
+        `SELECT tm.*, NULLIF(best_avatar.avatar_url, '') AS avatar_url
          FROM public.trip_members tm
-         LEFT JOIN public.users u
-           ON u.id = COALESCE(NULLIF(tm.user_id, ''), tm.id)
+         ${MEMBER_AVATAR_LATERAL_JOIN}
          WHERE tm.trip_id = ANY($1::text[])
          ORDER BY tm.joined_at ASC;`,
         [tripIds]

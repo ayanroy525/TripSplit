@@ -266,6 +266,51 @@ describe("Profile update endpoint", () => {
     ).toBeNull();
   });
 
+  it("shows the photo when the member row links to a stale id but matches by email or phone", async () => {
+    // Fragmented legacy identity: the photo lives on the real account row,
+    // while the trip member row still points at an old random user_id.
+    await updateProfileAs(OTHER_ID, "other@example.com", "Other B", { avatarUrl: PHOTO_V1 });
+
+    const store = getLocalStore();
+    const other = store.users.find((u) => u.id === OTHER_ID) as any;
+    other.phone = "+91 99999 00000";
+    const member = store.trip_members.find((m) => m.user_id === OTHER_ID) as any;
+    member.user_id = "u_stale_random_id";
+    member.email = "other@example.com";
+    member.phone = null;
+    saveLocalStore(store);
+
+    const fetchListedAvatar = async () => {
+      const res = createMockRes();
+      await userTripsHandler(
+        createMockReq({
+          method: "GET",
+          url: "/api/user-trips",
+          headers: authCookie(OWNER_ID, "owner@example.com", "Owner A"),
+        }),
+        res
+      );
+      expect(res._status).toBe(200);
+      const trip = res._body?.trips?.find((t: any) => t.id === TRIP_ID);
+      return trip?.members?.find((m: any) => m.id === member.id);
+    };
+
+    // Email fallback finds the photo despite the stale user_id.
+    expect((await fetchListedAvatar())?.avatar_url).toBe(PHOTO_V1);
+
+    // Phone fallback works when the email no longer matches.
+    member.email = "someone-else@example.com";
+    member.phone = "+91 99999 00000";
+    saveLocalStore(store);
+    expect((await fetchListedAvatar())?.avatar_url).toBe(PHOTO_V1);
+
+    // No id/email/phone match -> no photo (initials fallback downstream).
+    member.email = "nobody@example.com";
+    member.phone = "+91 00000 11111";
+    saveLocalStore(store);
+    expect((await fetchListedAvatar())?.avatar_url ?? null).toBeNull();
+  });
+
   it("supports partial profile edits and preserves unrelated fields", async () => {
     await updateProfileAs(OTHER_ID, "other@example.com", "Other B", { avatarUrl: PHOTO_V1 });
 

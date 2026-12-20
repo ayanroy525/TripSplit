@@ -14,6 +14,7 @@ import {
   getLocalStore,
   saveLocalStore,
   enrichLocalTripMembers,
+  MEMBER_AVATAR_LATERAL_JOIN,
   generateSecureInviteCode,
   getDefaultInviteExpiryIso,
   normalizeInviteCode,
@@ -882,10 +883,9 @@ async function handler(req: any, res: any) {
 
         const [membersRes, expensesRes, paymentsRes, activitiesRes] = await Promise.all([
           dbPool.query(
-            `SELECT tm.*, NULLIF(u.avatar_url, '') AS avatar_url
+            `SELECT tm.*, NULLIF(best_avatar.avatar_url, '') AS avatar_url
              FROM public.trip_members tm
-             LEFT JOIN public.users u
-               ON u.id = COALESCE(NULLIF(tm.user_id, ''), tm.id)
+             ${MEMBER_AVATAR_LATERAL_JOIN}
              WHERE tm.trip_id = $1
              ORDER BY tm.joined_at ASC;`,
             [trip.id]
@@ -2018,8 +2018,19 @@ async function handler(req: any, res: any) {
             if (resolvedUserId) {
               try {
                 const avatarRes = await dbPool.query(
-                  "SELECT avatar_url FROM public.users WHERE id = $1 LIMIT 1;",
-                  [resolvedUserId]
+                  `SELECT avatar_url FROM public.users
+                   WHERE id = $1
+                      OR ($2 <> '' AND LOWER(TRIM(COALESCE(email, ''))) = $2)
+                      OR ($3 <> '' AND LENGTH(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g')) >= 10
+                          AND RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $3)
+                   ORDER BY
+                     (NULLIF(avatar_url, '') IS NULL) ASC,
+                     CASE WHEN id = $1 THEN 0
+                          WHEN $2 <> '' AND LOWER(TRIM(COALESCE(email, ''))) = $2 THEN 1
+                          ELSE 2 END,
+                     created_at DESC
+                   LIMIT 1;`,
+                  [resolvedUserId, memberEmail.toLowerCase(), normalizePhoneLast10(memberPhone)]
                 );
                 memberAvatarUrl = avatarRes.rows[0]?.avatar_url || undefined;
               } catch {
@@ -2167,12 +2178,16 @@ async function handler(req: any, res: any) {
         }
         saveLocalStore(store);
 
-        const localProfile = finalUserId
-          ? (store.users || []).find((u: any) => String(u.id) === String(finalUserId))
-          : undefined;
-        const localAvatarUrl = localProfile
-          ? localProfile.avatar_url || (localProfile as any).avatarUrl || undefined
-          : undefined;
+        const localAvatarUrl =
+          enrichLocalTripMembers([
+            {
+              id: persistedMemId,
+              trip_id: tripId,
+              user_id: finalUserId || undefined,
+              email: memberEmail || undefined,
+              phone: memberPhone || undefined,
+            } as any,
+          ])[0]?.avatar_url || undefined;
         return sendJson(res, 200, {
           success: true,
           member: {
@@ -2453,10 +2468,9 @@ async function handler(req: any, res: any) {
 
       const [membersRes, expensesRes, paymentsRes, activitiesRes] = await Promise.all([
         dbPool.query(
-          `SELECT tm.*, NULLIF(u.avatar_url, '') AS avatar_url
+          `SELECT tm.*, NULLIF(best_avatar.avatar_url, '') AS avatar_url
            FROM public.trip_members tm
-           LEFT JOIN public.users u
-             ON u.id = COALESCE(NULLIF(tm.user_id, ''), tm.id)
+           ${MEMBER_AVATAR_LATERAL_JOIN}
            WHERE tm.trip_id = $1
            ORDER BY tm.joined_at ASC;`,
           [trip.id]

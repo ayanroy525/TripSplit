@@ -1978,22 +1978,76 @@ export function saveLocalUser(user: LocalUserRecord): void {
 }
 
 /**
+ * Availability-only avatar enrichment for trip member rows.
+ *
+ * Historically this joined strictly on users.id = trip_members.user_id, but
+ * legacy data contains fragmented identities: the same person may have
+ * several users rows (API-signup `u_<uuid>`, Supabase Auth uuid, old
+ * client-generated ids) while their photo was uploaded under a different
+ * row than the member row links to. Fall back to exact email, then phone
+ * last-10, matching so co-members see the uploaded photo. This only picks
+ * which photo to DISPLAY; trip access control elsewhere is unchanged.
+ * Prefer rows that actually have a photo, then the strongest match.
+ */
+export const MEMBER_AVATAR_LATERAL_JOIN = `
+         LEFT JOIN LATERAL (
+           SELECT u.avatar_url
+           FROM public.users u
+           WHERE u.id = COALESCE(NULLIF(tm.user_id, ''), tm.id)
+              OR (NULLIF(TRIM(COALESCE(tm.email, '')), '') IS NOT NULL
+                  AND LOWER(TRIM(COALESCE(u.email, ''))) = LOWER(TRIM(tm.email)))
+              OR (LENGTH(regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g')) >= 10
+                  AND LENGTH(regexp_replace(COALESCE(u.phone, ''), '\\D', '', 'g')) >= 10
+                  AND RIGHT(regexp_replace(COALESCE(tm.phone, ''), '\\D', '', 'g'), 10)
+                      = RIGHT(regexp_replace(COALESCE(u.phone, ''), '\\D', '', 'g'), 10))
+           ORDER BY
+             (NULLIF(u.avatar_url, '') IS NULL) ASC,
+             CASE
+               WHEN u.id = COALESCE(NULLIF(tm.user_id, ''), tm.id) THEN 0
+               WHEN NULLIF(TRIM(COALESCE(tm.email, '')), '') IS NOT NULL
+                    AND LOWER(TRIM(COALESCE(u.email, ''))) = LOWER(TRIM(tm.email)) THEN 1
+               ELSE 2
+             END,
+             u.created_at DESC
+           LIMIT 1
+         ) best_avatar ON true`;
+
+/**
  * Local-store equivalent of the Postgres `trip_members LEFT JOIN users`:
  * attach each linked account's current profile photo/color to trip member rows
  * returned by the API so other members see updated profile pictures.
  */
 export function enrichLocalTripMembers(members: LocalMemberRecord[]): LocalMemberRecord[] {
   const store = getLocalStore();
+  const users = (store.users || []).filter((u) => u && u.id);
   const usersById = new Map<string, LocalUserRecord>();
-  for (const u of store.users || []) {
-    if (u && u.id) usersById.set(String(u.id), u);
+  const usersByEmail = new Map<string, LocalUserRecord>();
+  const usersByPhone = new Map<string, LocalUserRecord>();
+  const userAvatar = (u?: LocalUserRecord) =>
+    u ? (u as any).avatar_url || (u as any).avatarUrl || "" : "";
+  for (const u of users) {
+    usersById.set(String(u.id), u);
+    const email = String(u.email || "").trim().toLowerCase();
+    if (email && (!usersByEmail.has(email) || (userAvatar(u) && !userAvatar(usersByEmail.get(email))))) {
+      usersByEmail.set(email, u);
+    }
+    const phone = normalizePhoneLast10(u.phone);
+    if (phone && (!usersByPhone.has(phone) || (userAvatar(u) && !userAvatar(usersByPhone.get(phone))))) {
+      usersByPhone.set(phone, u);
+    }
   }
   return members.map((m) => {
     const linkedId = String(m.user_id || (m as any).userId || m.id || "").trim();
-    const user = linkedId ? usersById.get(linkedId) : undefined;
+    const byId = linkedId ? usersById.get(linkedId) : undefined;
+    const memberEmail = String(m.email || "").trim().toLowerCase();
+    const byEmail = memberEmail ? usersByEmail.get(memberEmail) : undefined;
+    const memberPhone = normalizePhoneLast10(m.phone);
+    const byPhone = memberPhone ? usersByPhone.get(memberPhone) : undefined;
+    // Same precedence as the Postgres lateral join: a photo-bearing match
+    // (id, then email, then phone), else the strongest available match.
+    const user = [byId, byEmail, byPhone].find((u) => userAvatar(u)) || byId || byEmail || byPhone;
     if (!user) return m;
-    const avatarUrl =
-      (user as any).avatar_url || (user as any).avatarUrl || (m as any).avatar_url || null;
+    const avatarUrl = userAvatar(user) || (m as any).avatar_url || null;
     return {
       ...m,
       avatar_color: user.avatar_color || m.avatar_color,
