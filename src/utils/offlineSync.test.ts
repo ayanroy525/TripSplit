@@ -54,6 +54,18 @@ describe("offline mutation queue scoping + 4xx handling", () => {
     expect(offline.getQueuedMutations()).toHaveLength(1);
   });
 
+  it("reports whether a specific failed write was parked in the queue", async () => {
+    offline = await import("./offlineSync");
+
+    expect(offline.isMutationQueued("SAVE_EXPENSE", "trip_1", "exp_1")).toBe(false);
+    offline.enqueueMutation("SAVE_EXPENSE", "trip_1", { id: "exp_1", title: "Tea" });
+
+    expect(offline.isMutationQueued("SAVE_EXPENSE", "trip_1", "exp_1")).toBe(true);
+    expect(offline.isMutationQueued("SAVE_EXPENSE", "trip_1", "exp_other")).toBe(false);
+    expect(offline.isMutationQueued("SAVE_EXPENSE", "trip_other", "exp_1")).toBe(false);
+    expect(offline.isMutationQueued("RECORD_PAYMENT", "trip_1", "exp_1")).toBe(false);
+  });
+
   it("drops a 4xx-rejected mutation from the queue and surfaces the server error", async () => {
     offline = await import("./offlineSync");
 

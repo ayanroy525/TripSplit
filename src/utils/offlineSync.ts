@@ -163,6 +163,28 @@ function saveQueuedMutations(queue: QueuedMutation[]): void {
   notifyListeners();
 }
 
+/**
+ * True when a failed write was successfully parked in this user's offline
+ * queue. Action handlers use it to apply the change to local UI state
+ * instead of silently discarding it while offline.
+ */
+export function isMutationQueued(
+  type: MutationType,
+  tripId: string,
+  recordId?: string
+): boolean {
+  const queued = getQueuedMutations().find(
+    (item) => item.tripId === tripId && item.type === type
+  );
+  if (!queued) return false;
+  if (!recordId) return true;
+  const payload: any = queued.payload || {};
+  const ids = [payload.id, payload.expenseId, payload.paymentId, payload.memberId]
+    .map((v) => String(v || "").trim())
+    .filter(Boolean);
+  return ids.length === 0 || ids.includes(recordId);
+}
+
 export function getSyncState(): SyncState {
   const queue = getQueuedMutations();
   const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;

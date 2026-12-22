@@ -30,7 +30,7 @@ import {
   resetStorageState,
   DEFAULT_AUTH_USER,
 } from "../utils/storage";
-import { getQueuedMutations } from "../utils/offlineSync";
+import { getQueuedMutations, isMutationQueued } from "../utils/offlineSync";
 
 interface UseTripActionsProps {
   trip: Trip | null;
@@ -182,32 +182,35 @@ export function useTripActions({
       return;
     }
 
-    try {
-      const newActivity = {
-        id: uid("act"),
-        ts: nowStr(),
-        user: currentUser.name,
-        action: "deleted",
-        detail: `deleted "${exp.title}"`,
-        actorId: currentUser.id,
-      };
+    const newActivity = {
+      id: uid("act"),
+      ts: nowStr(),
+      user: currentUser.name,
+      action: "deleted",
+      detail: `deleted "${exp.title}"`,
+      actorId: currentUser.id,
+    };
+    const updatedTripObj: Trip = {
+      ...trip,
+      expenses: trip.expenses.filter((e) => e.id !== expenseId),
+      activities: [newActivity, ...(trip.activities || [])],
+    };
 
+    try {
       await deleteExpenseFromDatabase(trip.id, expenseId);
       try {
         await addActivityToDatabase(trip.id, newActivity);
       } catch (activityErr) {
         console.warn("Activity log failed after expense delete:", activityErr);
       }
-
-      const updatedExpenses = trip.expenses.filter((e) => e.id !== expenseId);
-      const updatedTripObj: Trip = {
-        ...trip,
-        expenses: updatedExpenses,
-        activities: [newActivity, ...(trip.activities || [])],
-      };
       updateActiveTrip(updatedTripObj);
     } catch (err: any) {
       console.error("Failed to delete expense:", err);
+      if (isMutationQueued("DELETE_EXPENSE", trip.id, expenseId)) {
+        updateActiveTrip(updatedTripObj);
+        showAlertToast("Delete saved offline — it will sync when you're back online.");
+        return;
+      }
       showAlertToast(err?.message || "Failed to delete expense. Please try again.");
     }
   };
@@ -215,6 +218,8 @@ export function useTripActions({
   // 2. SETTLEMENT / PAYMENT HANDLERS
   const handleRecordPayment = async (payment: Payment) => {
     if (!trip) return;
+    let paymentIdForQueue = "";
+    let optimisticPaymentTrip: Trip | null = null;
 
     try {
       const authoritativePayment: Payment = {
@@ -249,15 +254,18 @@ export function useTripActions({
         actorId: currentUser.id,
       };
 
-      // Atomic write: records settlement and activity log simultaneously in 1 Postgres transaction
-      await recordPaymentAtomic(trip.id, authoritativePayment, newActivity);
-
       const updatedPayments = [authoritativePayment, ...(trip.payments || []).filter(p => p.id !== authoritativePayment.id)];
       const updatedTripObj: Trip = {
         ...trip,
         payments: updatedPayments,
         activities: [newActivity, ...(trip.activities || [])],
       };
+      paymentIdForQueue = authoritativePayment.id;
+      optimisticPaymentTrip = updatedTripObj;
+
+      // Atomic write: records settlement and activity log simultaneously in 1 Postgres transaction
+      await recordPaymentAtomic(trip.id, authoritativePayment, newActivity);
+
       updateActiveTrip(updatedTripObj);
 
       notify({
@@ -281,6 +289,11 @@ export function useTripActions({
       return true;
     } catch (err: any) {
       console.error("Failed to record payment:", err);
+      if (isMutationQueued("RECORD_PAYMENT", trip.id, paymentIdForQueue)) {
+        updateActiveTrip(optimisticPaymentTrip!);
+        showAlertToast("Payment saved offline — it will sync when you're back online.");
+        return true;
+      }
       showAlertToast(err?.message || "Failed to record payment. Please try again.");
       return false;
     }
@@ -288,6 +301,7 @@ export function useTripActions({
 
   const handleConfirmPayment = async (paymentId: string) => {
     if (!trip) return;
+    let optimisticConfirmTrip: Trip | null = null;
     try {
       const existing = trip.payments?.find((p) => p.id === paymentId);
       if (!existing) return;
@@ -313,8 +327,6 @@ export function useTripActions({
         actorId: currentUser.id,
       };
 
-      await confirmPaymentAtomic(trip.id, paymentId, currentUser.id, confirmActivity);
-
       const updatedPayments = (trip.payments || []).map((p) =>
         p.id === paymentId ? updatedPayment : p
       );
@@ -323,6 +335,10 @@ export function useTripActions({
         payments: updatedPayments,
         activities: [confirmActivity, ...(trip.activities || [])],
       };
+      optimisticConfirmTrip = updatedTripObj;
+
+      await confirmPaymentAtomic(trip.id, paymentId, currentUser.id, confirmActivity);
+
       updateActiveTrip(updatedTripObj);
 
       notify({
@@ -341,6 +357,11 @@ export function useTripActions({
       });
     } catch (err: any) {
       console.error("Failed to confirm payment:", err);
+      if (isMutationQueued("RECORD_PAYMENT", trip.id, paymentId)) {
+        updateActiveTrip(optimisticConfirmTrip!);
+        showAlertToast("Confirmation saved offline — it will sync when you're back online.");
+        return;
+      }
       showAlertToast(err?.message || "Failed to confirm payment. Please try again.");
     }
   };
@@ -449,15 +470,34 @@ export function useTripActions({
       return false;
     }
 
+    const removedMember = trip.members.find((m) => m.id === memberId || m.userId === memberId);
+    const removedUserId = removedMember?.userId || removedMember?.id || memberId;
+    const updatedMembers = trip.members.filter((m) => m.id !== memberId);
+    // Keep local authorization state consistent with the server: an
+    // evicted member's id must not remain in memberUserIds or a later
+    // trip snapshot would silently restore their access.
+    const stillLinked = updatedMembers.some(
+      (m) => m.userId === removedUserId || m.id === removedUserId
+    );
+    const updatedTripObj = {
+      ...trip,
+      members: updatedMembers,
+      memberUserIds: stillLinked
+        ? trip.memberUserIds
+        : (trip.memberUserIds || []).filter((id) => id !== removedUserId),
+    };
+
     try {
       await deleteMemberFromDatabase(trip.id, memberId);
-
-      const updatedMembers = trip.members.filter((m) => m.id !== memberId);
-      const updatedTripObj = { ...trip, members: updatedMembers };
       updateActiveTrip(updatedTripObj);
       return true;
     } catch (err: any) {
       console.error("Failed to delete member:", err);
+      if (isMutationQueued("DELETE_MEMBER", trip.id, removedUserId)) {
+        updateActiveTrip(updatedTripObj);
+        showAlertToast("Removal saved offline — it will sync when you're back online.");
+        return true;
+      }
       showAlertToast(err?.message || "Failed to delete member. Please try again.");
       return false;
     }

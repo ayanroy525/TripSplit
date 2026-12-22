@@ -615,6 +615,7 @@ export default function App() {
             payments={trip.payments || []}
             tripTitle={trip.title}
             currentUserId={currentUser.id}
+            preselect={settlePreselect}
             onRecordPayment={async (p) => {
               const success = await handleRecordPayment(p);
               if (success) {
@@ -656,6 +657,7 @@ export default function App() {
             currentUserId={currentUser.id}
             balances={paidShare}
             ownerId={trip.ownerId}
+            initialMemberId={editingMember?.id}
             onAddMember={async (m) => {
               const success = await handleSaveMember(m);
               if (success) {
@@ -865,6 +867,13 @@ export default function App() {
         )}
 
         <ResetPasswordModal />
+
+        <NotificationToastContainer
+          onNavigateTab={(tab) => {
+            setIsInsideTrip(true);
+            setActiveTab(tab);
+          }}
+        />
 
         {isAdmin && isHealthModalOpen && (
           <SystemHealthModal

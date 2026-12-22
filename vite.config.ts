@@ -45,7 +45,16 @@ export default defineConfig(() => {
   const hasSentryUploadConfig = Boolean(sentryAuthToken && sentryOrg && sentryProject);
 
   return {
-    envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
+    // Only expose the variables the browser actually needs. A broad
+    // `VITE_` prefix also leaks Vercel-injected build metadata (git commit
+    // message, author, deployment/repo IDs) into the public JS bundle.
+    envPrefix: [
+      'VITE_SUPABASE_',
+      'VITE_SENTRY_',
+      'VITE_APP_',
+      'VITE_STRICT_',
+      'NEXT_PUBLIC_SUPABASE_',
+    ],
     plugins: [
       react(),
       tailwindcss(),

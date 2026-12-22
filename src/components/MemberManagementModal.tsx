@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { UserPlus, Trash2, Shield, Edit2, Check, AlertCircle, Phone, User } from "lucide-react";
 import { Member, Role } from "../types";
 import { C, PRESET_AVATAR_PALETTE } from "../utils/constants";
@@ -11,6 +11,8 @@ interface MemberManagementModalProps {
   currentUserId: string;
   balances: Record<string, { paid: number; share: number }>;
   ownerId?: string;
+  /** Opens the selected member straight into edit mode. */
+  initialMemberId?: string | null;
   onAddMember: (newMember: Member) => Promise<boolean | void> | boolean | void;
   onUpdateMember: (member: Member) => Promise<boolean | void> | boolean | void;
   onRemoveMember: (memberId: string) => Promise<boolean | void> | boolean | void;
@@ -23,6 +25,7 @@ export function MemberManagementModal({
   currentUserId,
   balances,
   ownerId,
+  initialMemberId,
   onAddMember,
   onUpdateMember,
   onRemoveMember,
@@ -34,10 +37,16 @@ export function MemberManagementModal({
   const [role, setRole] = useState<Role>("participant");
   const [color, setColor] = useState(PRESET_AVATAR_PALETTE[0]);
   const [phone, setPhone] = useState("");
-  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(initialMemberId || null);
   const [editPhone, setEditPhone] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // The modal is mounted fresh when opened, but reuse with a different
+  // selection must still switch the member being edited.
+  useEffect(() => {
+    if (initialMemberId) setEditingMemberId(initialMemberId);
+  }, [initialMemberId]);
 
   const currentUser = members.find((m) => m.id === currentUserId || m.userId === currentUserId);
   const isTripOwner = Boolean(ownerId && (currentUserId === ownerId || currentUser?.id === ownerId || currentUser?.userId === ownerId));

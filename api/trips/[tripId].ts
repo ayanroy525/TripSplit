@@ -2224,10 +2224,29 @@ async function handler(req: any, res: any) {
 
         if (dbPool) {
           try {
-            await dbPool.query(
-              "DELETE FROM public.trip_members WHERE (id = $1 OR user_id = $1) AND trip_id = $2;",
+            const deleted = await dbPool.query(
+              "DELETE FROM public.trip_members WHERE (id = $1 OR user_id = $1) AND trip_id = $2 RETURNING id, user_id;",
               [memberId, tripId]
             );
+            // Revoking a member must also revoke trip access: authorization
+            // and /api/user-trips both consult member_user_ids, so leaving a
+            // stale id there would let an evicted member keep full access.
+            const removedIds = Array.from(
+              new Set(deleted.rows.map((r: any) => String(r.user_id || r.id || "").trim()).filter(Boolean))
+            );
+            for (const removedId of removedIds) {
+              const stillMember = await dbPool.query(
+                "SELECT 1 FROM public.trip_members WHERE trip_id = $1 AND (user_id = $2 OR id = $2) LIMIT 1;",
+                [tripId, removedId]
+              );
+              if (stillMember.rows.length > 0) continue;
+              await dbPool.query(
+                `UPDATE public.trips
+                 SET member_user_ids = COALESCE(array_remove(COALESCE(member_user_ids, '{}'::text[]), $2::text), '{}'::text[])
+                 WHERE id = $1 AND owner_id IS DISTINCT FROM $2;`,
+                [tripId, removedId]
+              );
+            }
             return sendJson(res, 200, { success: true, memberId });
           } catch (err) {
             console.error("Error deleting trip member:", err);
@@ -2236,9 +2255,22 @@ async function handler(req: any, res: any) {
         }
 
         const store = getLocalStore();
+        const removedRows = store.trip_members.filter(
+          (m: any) => (m.id === memberId || m.user_id === memberId) && m.trip_id === tripId
+        );
         store.trip_members = store.trip_members.filter(
           (m: any) => !((m.id === memberId || m.user_id === memberId) && m.trip_id === tripId)
         );
+        for (const row of removedRows) {
+          const removedId = String(row.user_id || row.id || "").trim();
+          if (!removedId) continue;
+          if (store.trip_members.some((m: any) => m.trip_id === tripId && (m.user_id === removedId || m.id === removedId))) continue;
+          store.trips = (store.trips || []).map((t: any) => {
+            if (t.id !== tripId || t.owner_id === removedId || t.ownerId === removedId) return t;
+            const key = Array.isArray(t.member_user_ids) ? "member_user_ids" : "memberUserIds";
+            return { ...t, [key]: (t[key] || []).filter((id: any) => String(id) !== removedId) };
+          });
+        }
         saveLocalStore(store);
         return sendJson(res, 200, { success: true, memberId });
       }

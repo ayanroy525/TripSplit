@@ -42,6 +42,7 @@ export function BalanceView({
   paidShare,
   initialTab = "smart",
   onOpenSettleModal,
+  onSendWhatsAppReminder,
 }: BalanceViewProps) {
   const [activeTab, setActiveTab] = useState<"smart" | "history" | "insights">(initialTab);
 
@@ -301,13 +302,25 @@ export function BalanceView({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onOpenSettleModal(debt.from, debt.to, debt.amount)}
-                      className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--c-line)] bg-[var(--c-paper)] hover:border-[var(--c-teal)] text-[var(--c-ink)] transition-colors cursor-pointer shrink-0"
-                    >
-                      Settle
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {onSendWhatsAppReminder && isUserCreditor && !isUserDebtor && debtor && (
+                        <button
+                          type="button"
+                          onClick={() => onSendWhatsAppReminder(debtor, debt.amount)}
+                          title={`Send a WhatsApp reminder to ${debtor.name}`}
+                          className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[var(--c-line)] bg-[var(--c-paper)] hover:border-[var(--c-teal)] text-[var(--c-inkSoft)] transition-colors cursor-pointer"
+                        >
+                          Remind
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onOpenSettleModal(debt.from, debt.to, debt.amount)}
+                        className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--c-line)] bg-[var(--c-paper)] hover:border-[var(--c-teal)] text-[var(--c-ink)] transition-colors cursor-pointer"
+                      >
+                        Settle
+                      </button>
+                    </div>
                   </div>
                 );
               })}

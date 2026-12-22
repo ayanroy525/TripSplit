@@ -27,6 +27,8 @@ interface SettleUpModalProps {
   payments: Payment[];
   tripTitle: string;
   currentUserId: string;
+  /** Opens straight into the custom form with the tapped debt filled in. */
+  preselect?: { debtorId?: string; creditorId?: string; amount?: number };
   onRecordPayment: (payment: Payment) => Promise<boolean> | boolean;
   onUpdatePaymentStatus: (paymentId: string, status: Payment["status"]) => void;
   onDeletePayment: (paymentId: string) => void;
@@ -40,17 +42,22 @@ export function SettleUpModal({
   payments,
   tripTitle,
   currentUserId,
+  preselect,
   onRecordPayment,
   onUpdatePaymentStatus,
   onDeletePayment,
   onClose,
 }: SettleUpModalProps) {
-  const [activeTab, setActiveTab] = useState<"suggested" | "custom" | "history">("suggested");
+  const [activeTab, setActiveTab] = useState<"suggested" | "custom" | "history">(
+    preselect?.debtorId ? "custom" : "suggested"
+  );
 
   // Custom settlement form state
-  const [fromId, setFromId] = useState(members[0]?.id || "");
-  const [toId, setToId] = useState(members[1]?.id || "");
-  const [amount, setAmount] = useState("");
+  const [fromId, setFromId] = useState(preselect?.debtorId || members[0]?.id || "");
+  const [toId, setToId] = useState(preselect?.creditorId || members[1]?.id || "");
+  const [amount, setAmount] = useState(
+    preselect?.amount !== undefined ? String(preselect.amount) : ""
+  );
   const [method, setMethod] = useState<string>("Cash");
   const [note, setNote] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split("T")[0]);
